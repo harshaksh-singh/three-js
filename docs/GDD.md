@@ -53,6 +53,10 @@ The player is the Weight: a small, dense ball.
 | Aimed slam             | A directional beam of wave energy                          |
 | Anchor (hold)          | Become heavy: deeper dent, hard to throw, slow             |
 
+Stomps, dives and anchoring draw on one reserve of energy that refills when none of them is
+in use. A full stomp takes most of it, so attacking and defending compete for the same
+resource and neither can be held down forever.
+
 The aimed slam is a short row of five impulses fired with small delays between them. The
 delays steer the combined wave into a beam. It trades width for reach.
 
@@ -98,6 +102,20 @@ fronts lets them estimate when a wave will reach them.
 | Stomper | Makes its own waves                    | Parry, or add your wave to its wave                 |
 | Leech   | Slackens the floor around itself       | Kill it first, or use its slack zone                |
 
+### How enemies threaten the player
+
+An enemy leaning on the player is harmless: its steady push is a fraction of the player's
+braking force. So every enemy attacks by **ramming**.
+
+1. Within a few metres it stops, flashes white and swells for about half a second.
+2. It launches in a straight line at where the player was. It cannot turn mid-ram.
+3. If it connects, the collision knocks the player back and the player loses grip briefly:
+   no steering, no braking, and any charged stomp is lost.
+4. It then coasts for a second, unable to steer, before chasing again.
+
+The answers are all moves the player already has: roll aside during the wind-up, jump so it
+passes underneath, anchor to take the hit without losing grip, or break it first.
+
 ### How the floor kills
 
 Building the Roller showed what waves can and cannot do, and the kill rule follows from it.
@@ -107,7 +125,8 @@ Building the Roller showed what waves can and cannot do, and the kill rule follo
   metres away hardly at all.
 - **So enemies break under load.** Each enemy has a limit on how hard the floor may push on
   it, measured in multiples of its own weight. The push is the simulation's real contact
-  force. The Roller's limit is 3 g, which a full stomp delivers out to about four metres.
+  force. The Roller's limit is 2.6 g, which a full stomp delivers dependably out to about
+  four metres.
 - **Tougher enemies raise the limit** above what any single wave delivers. They need two
   waves arriving together, a reflection focused by the rim, or a slack zone that steepens the
   wave. That is where interference stops being a bonus and becomes the way to win.
@@ -144,14 +163,14 @@ Upgrades change the physics the player commands, not only its numbers.
 
 ## 9. Arenas
 
-| Arena          | Shape and edges                | What it teaches                             |
-| -------------- | ------------------------------ | ------------------------------------------- |
-| The Drum       | Circle, pinned rim             | Stomps reflect and refocus                  |
-| The Raft       | Rectangle, open edges, gel     | No rim to save you; damping                 |
-| Whisper Hall   | Ellipse, drumskin              | A stomp at one focus converges at the other |
-| Patchwork      | Mixed materials, glass, pylons | Bending waves; tearing                      |
-| The Ring       | Ring with a central hole       | Waves travel around the loop                |
-| The Great Drum | Large circle                   | Everything, against Undertow                |
+| Arena          | Shape and edges                | What it teaches                                |
+| -------------- | ------------------------------ | ---------------------------------------------- |
+| The Drum       | Circle, rim with four gaps     | Reflection; the rim saves you, the gaps do not |
+| The Raft       | Rectangle, open edges, gel     | No rim to save you; damping                    |
+| Whisper Hall   | Ellipse, drumskin              | A stomp at one focus converges at the other    |
+| Patchwork      | Mixed materials, glass, pylons | Bending waves; tearing                         |
+| The Ring       | Ring with a central hole       | Waves travel around the loop                   |
+| The Great Drum | Large circle                   | Everything, against Undertow                   |
 
 ## 10. Look and sound
 

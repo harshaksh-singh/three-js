@@ -5,11 +5,12 @@ physics. You do not hit enemies directly. You stomp, the surface carries the wav
 does the work: it travels, bounces off the rim, slows down in heavy material and adds up with
 other waves.
 
-![A full stomp breaking two Rollers](docs/media/prototype.png)
+![Round one: a Roller and a Hopper closing in while a stomp charges](docs/media/prototype.png)
 
 ## Status
 
-The game is being built in milestones. This is an early prototype.
+The game is being built in milestones. This is a playable prototype: one arena, two kinds of
+enemy and eight rounds, with a start, a way to win and a way to lose.
 
 | Milestone                                            | State       |
 | ---------------------------------------------------- | ----------- |
@@ -17,13 +18,30 @@ The game is being built in milestones. This is an early prototype.
 | Wave solver, membrane rendering, field inspector     | Done        |
 | Player ball: contact with the floor, rolling         | Done        |
 | Jump, charged stomp, dive, anchor                    | Done        |
-| First enemy: the Roller                              | Done        |
-| Second enemy, rounds, lives, win and lose            | Next        |
+| Enemies: the Roller and the Hopper, ramming          | Done        |
+| Rounds, lives, winning and losing                    | Done        |
 | More materials, tears, upgrades, bosses, more arenas | Not started |
+| Sound                                                | Not started |
 
-What runs today: one arena (the Drum, with a patch of gel), the player ball with all its
-moves, and Rollers that keep dropping in. There are no rounds, no lives and no way to win or
-lose yet; the counters in the corner only keep score.
+## How to play
+
+**Goal:** survive all eight rounds on the Drum. Break every enemy before they knock you off
+the edge. You have three lives; a life is lost each time you fall.
+
+- **Your weapon is the floor.** Hold stomp to charge, release to slam. The wave breaks
+  enemies within about four metres. A longer charge reaches further.
+- **Enemies ram.** They flash white and swell for half a second, then launch at you. A hit
+  knocks you back and takes your grip for a moment. Move aside, jump over it, or hold anchor
+  to take it standing.
+- **Rollers** (pink) just chase and ram.
+- **Hoppers** (green) feel a wave coming and jump over it. They glow amber for about a second
+  after landing, when they cannot jump again. That is when a second wave breaks them.
+- **Your dent pulls things in.** Enemies slide towards you, which helps gather them for one
+  stomp and hurts when you are near the rim.
+- **Stomps cost energy.** The amber bar at the top drains with each stomp or dive and while
+  you anchor, and refills when you do none of those. Mashing runs it dry.
+- **Mind the gaps.** Most of the rim is clamped and will usually turn you back. The four
+  glowing gaps have no rim: get knocked through one and you are gone.
 
 ## Running it
 
@@ -48,22 +66,14 @@ Then open the address Vite prints, normally http://localhost:5173.
 | Mouse wheel               | Zoom                                                    |
 | `F2`                      | Show or hide the field inspector                        |
 | `Tab`                     | Switch the inspector between height / velocity / layout |
+| `Enter`                   | Start, or play again once a game is over                |
 | `P`                       | Pause                                                   |
-| `R`                       | Start over                                              |
-
-### What to try
-
-- Roll around and watch the dent follow you. Rollers slide into it.
-- Charge a full stomp with a Roller within about four metres. It breaks.
-- Try the same from across the arena. It survives: one wave is not enough at that range.
-- Jump, then press stomp in the air to dive. That is two waves, one from the push-off and one
-  from the landing.
-- Open the inspector (`F2`) and compare it with the 3D view. It draws the solver's own arrays.
+| `R`                       | Back to the start screen                                |
 
 ## How enemies die
 
-Nothing in the game has a damage radius. A Roller breaks when the floor pushes on it with more
-than three times its own weight, and that push is the real contact force from the simulation.
+Nothing in the game has a damage radius. An enemy breaks when the floor pushes on it with more
+than 2.6 times its own weight, and that push is the real contact force from the simulation.
 So a stomp's reach is whatever the wave physics makes it: strong close in, fading with
 distance, stronger where two waves meet. Enemies also die by going over the edge.
 
@@ -85,14 +95,15 @@ The first end-to-end run needs a browser: `npx playwright install chromium`.
 
 ```
 src/
-  sim/      wave solver, balls and their contact with the floor, player, enemies.
+  sim/      wave solver, balls and their contact with the floor, player, enemies, rounds.
             No rendering code; runs in Node.
   core/     fixed-timestep loop
   render/   membrane mesh and shaders, ball views, backdrop, field inspector
   input/    keyboard and mouse
+  ui/       lives, round banners, start and end screens
   main.ts   wires it all together
 tests/
-  unit/     solver physics, contact, player moves, Roller behaviour
+  unit/     solver physics, contact, player moves, enemies, rounds and lives
   e2e/      boots the built game in Chromium and plays it
 docs/       design and technical notes
 ```

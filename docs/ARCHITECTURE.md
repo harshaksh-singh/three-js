@@ -132,13 +132,14 @@ value lets a 60 kg ball rest about 2 cm deep.
 ### Step order
 
 ```
-1. Spawner may drop in a new enemy.
-2. Player and enemies decide what forces they want (steering, jump push, stomp kick).
+1. Director: may start a round, drop in an enemy, or call the game won.
+2. Player and enemies decide what forces they want (steering, jump push, stomp kick, ram).
 3. Contact: each ball and the membrane exchange their push.
 4. Enemies read the push they just received and may break.
 5. Membrane steps.
 6. Balls hand their collected forces to Rapier; Rapier steps.
-7. Positions and velocities are read back; fallen and broken things are removed.
+7. Positions and velocities are read back; fallen and broken things are removed, and a
+   fallen player costs a life.
 ```
 
 Forces are always computed from the state at the start of the step and then applied to both
@@ -157,24 +158,72 @@ sides, so each side receives exactly what the other gave.
 A stomp and a landing therefore share one code path, and nothing the player does writes a
 wave into the membrane directly.
 
+### Enemies
+
+`Enemy` holds what every enemy shares; `Roller` and `Hopper` are small classes on top of it.
+
+| State   | What it does                                                        |
+| ------- | ------------------------------------------------------------------- |
+| chase   | Pushes towards the player, weakly, and only while on the floor      |
+| windup  | Brakes and waits. This is the player's warning                      |
+| dash    | One kick straight at the player's position, then no steering at all |
+| recover | Coasts as a loose ball                                              |
+
+A ram's damage is the collision itself, resolved by Rapier from the two masses and speeds.
+The only thing the game adds is that the player loses grip for a moment, so the knock carries
+somewhere. An anchored player keeps its grip.
+
+The Hopper adds one sense and one move. Each step it samples the membrane's vertical speed at
+six points two metres around itself; if any is fast, it pushes off (up for the Hopper, down
+by the same impulse for the floor). After landing it cannot hop again for 1.4 seconds.
+
 ### How enemies break
 
-Every ball knows how hard the floor is pushing on it. A Roller divides that by its own weight
-to get a load in g, smooths it over a few steps and breaks above a limit (3 g). Measured
-loads from a full stomp, by distance from the player:
+Every ball knows how hard the floor is pushing on it. An enemy divides that by its own weight
+to get a load in g, smooths it over a few steps and breaks above a limit (2.6 g). Measured
+loads on a Roller from a full stomp, by distance from the player:
 
 | Distance | 2 m | 3 m | 4 m | 6 m | 8 m | 11 m |
 | -------- | --- | --- | --- | --- | --- | ---- |
 | Load (g) | 4.5 | 3.5 | 2.9 | 2.2 | 2.0 | 1.7  |
 
 So one full stomp reaches about four metres, and nothing in the code says so; the number
-falls out of the wave. Tougher enemies will simply have a higher limit, which one wave cannot
-reach at any range and two meeting waves can.
+falls out of the wave. Readings near the limit vary by a few tenths with timing and position,
+which is why the limit sits a little under the four-metre figure.
+
+A Hopper in the air has no contact and so no load: the wave passes under it. Its own landing
+is cushioned for a quarter of a second, or its hop would break it. Being thrown by a wave and
+landing hard is not cushioned.
 
 What waves do _not_ do well is carry things sideways. A ball rides up and over a passing wave
 and ends up almost where it started; even a full stomp at two metres shoves a Roller only
 about a metre. Ring-outs come from ramming and from enemies caught near the rim, not from
 waves sweeping the arena.
+
+### Why the arena is the size it is
+
+Two measurements set the Drum's shape.
+
+- **A ram carries the player about six metres.** The collision launches the ball at roughly
+  7 m/s, but it is dragging its own dent along at close to the wave speed, which slows it
+  quickly. On the first, 18 m arena that made rams harmless: scripted players took over fifty
+  hits without ever reaching the edge. At 13 m one hit from mid-floor is a real threat.
+- **A clamped rim is a kerb.** A ball sits in a dent, so to cross a clamped edge it has to
+  climb out of it, and a weakly knocked ball is turned back. Where the rim has a gap the
+  membrane droops to an open edge and nothing stops it. The Drum therefore has four gaps:
+  the clamped stretches reflect waves and forgive mistakes, the gaps are where lives are lost.
+
+### Rounds and lives
+
+`Director` runs the game's arc and never touches physics. It reads a list of rounds
+(`sim/rounds.ts`), each a schedule of arrivals, and moves through
+`ready → intro → fight → cleared → …→ won`, or to `lost` when the lives run out.
+
+- A round is cleared when every scheduled enemy has arrived and none is left.
+- At most ten enemies are alive at once; later arrivals wait.
+- Enemies drop in on a ring, never within six metres of the player.
+- A fall costs a life only while a game is running. The player returns to the centre and
+  cannot be staggered for two seconds.
 
 ## Testing
 

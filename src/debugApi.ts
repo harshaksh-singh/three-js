@@ -26,6 +26,10 @@ export interface DebugApi {
   stomp(x: number, z: number, impulse: number, radius: number): boolean;
   sample(x: number, z: number): SurfaceSample;
   player(): PlayerSnapshot;
+  /** Positions of the Rollers currently alive. */
+  rollers(): { x: number; y: number; z: number; load: number }[];
+  spawnRoller(x: number, z: number): void;
+  score(): { shattered: number; ringOuts: number; falls: number };
   /** Overrides the keyboard until `release()` is called. */
   hold(input: Partial<PlayerInput>): void;
   release(): void;
@@ -55,6 +59,9 @@ export function installDebugApi(sim: Simulation): () => Partial<PlayerInput> | n
       const { charge, anchored } = sim.player;
       return { x, y, z, speed, grounded, support, charge, anchored };
     },
+    rollers: () => sim.rollers.map(({ ball, load }) => ({ x: ball.x, y: ball.y, z: ball.z, load })),
+    spawnRoller: (x, z) => void sim.spawnRoller(x, z),
+    score: () => ({ shattered: sim.shattered, ringOuts: sim.ringOuts, falls: sim.falls }),
     hold: (input) => (forced = input),
     release: () => (forced = null),
   };

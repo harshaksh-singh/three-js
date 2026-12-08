@@ -4,7 +4,8 @@ import { installDebugApi } from './debugApi';
 import { Controls } from './input/controls';
 import { SurfacePicker } from './input/surfacePicker';
 import { createBackdrop } from './render/backdrop';
-import { PlayerView } from './render/ballView';
+import { PlayerView, RollerView } from './render/ballView';
+import { Bursts } from './render/bursts';
 import { FieldInspector } from './render/fieldInspector';
 import { MembraneView } from './render/membraneView';
 import { Stage } from './render/stage';
@@ -14,7 +15,9 @@ import { drumLayout } from './sim/layout';
 import { createSurfaceSample } from './sim/membrane';
 import { loadPhysics } from './sim/physics';
 import { PLAYER } from './sim/player';
+import { ROLLER, type Roller } from './sim/roller';
 import { Simulation } from './sim/simulation';
+import { RollerSpawner } from './sim/spawner';
 import './styles.css';
 
 async function start(): Promise<void> {
@@ -29,10 +32,21 @@ async function start(): Promise<void> {
   await loadPhysics();
 
   const sim = new Simulation(drumLayout(THE_DRUM));
+  // Until there are proper rounds, a handful of Rollers keep arriving.
+  sim.spawner = new RollerSpawner(4, 3.5, 12);
   const stage = new Stage(canvas);
   const view = new MembraneView(sim.membrane);
   const playerView = new PlayerView(PLAYER.radius);
-  stage.scene.add(view.mesh, playerView.object, createBackdrop(THE_DRUM.radius));
+  const rollerViews = new Map<Roller, RollerView>();
+  const bursts = new Bursts(ROLLER.radius);
+  stage.scene.add(view.mesh, playerView.object, bursts.object, createBackdrop(THE_DRUM.radius));
+
+  const stats = {
+    rollers: document.querySelector<HTMLElement>('#stat-rollers')!,
+    broken: document.querySelector<HTMLElement>('#stat-broken')!,
+    ringOuts: document.querySelector<HTMLElement>('#stat-ringouts')!,
+    falls: document.querySelector<HTMLElement>('#stat-falls')!,
+  };
 
   const controls = new Controls(canvas);
   const picker = new SurfacePicker(stage.camera, canvas, sim.membrane);
@@ -104,6 +118,35 @@ async function start(): Promise<void> {
     view.clearShadows();
     sim.membrane.sample(ball.x, ball.z, ground);
     view.addShadow(ball.x, ball.z, ball.radius, ball.y - ball.radius - ground.height);
+
+    const shown = paused ? 0 : elapsed;
+    for (const roller of sim.rollers) {
+      let rollerView = rollerViews.get(roller);
+      if (!rollerView) {
+        rollerView = new RollerView(ROLLER.radius);
+        rollerViews.set(roller, rollerView);
+        stage.scene.add(rollerView.object);
+      }
+      const body = roller.ball;
+      rollerView.update(body, shown);
+      // Edges brighten from resting load (1) up to the breaking point.
+      rollerView.show((roller.load - 1) / (ROLLER.breakingLoad - 1));
+      sim.membrane.sample(body.x, body.z, ground);
+      view.addShadow(body.x, body.z, body.radius, body.y - body.radius - ground.height);
+    }
+    for (const [roller, rollerView] of rollerViews) {
+      if (sim.rollers.includes(roller)) continue;
+      if (roller.broken) bursts.spawn(roller.ball.x, roller.ball.y, roller.ball.z);
+      stage.scene.remove(rollerView.object);
+      rollerView.dispose();
+      rollerViews.delete(roller);
+    }
+    bursts.update(shown);
+
+    stats.rollers.textContent = String(sim.rollers.length);
+    stats.broken.textContent = String(sim.shattered);
+    stats.ringOuts.textContent = String(sim.ringOuts);
+    stats.falls.textContent = String(sim.falls);
 
     // While a stomp charges, a ring on the floor grows with it.
     if (sim.player.charge > 0) {

@@ -100,3 +100,20 @@ test('space jumps and holding F charges a stomp', async ({ page }) => {
     return player.charge === 0 && player.y < from - 0.4;
   }, restY);
 });
+
+test('a full stomp breaks a Roller that is close by', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.taut?.tick() > 60);
+
+  await page.evaluate(() => window.taut.spawnRoller(3, 0));
+  const armedAt = (await page.evaluate(() => window.taut.tick())) + 200;
+  await page.waitForFunction((tick) => window.taut.tick() > tick, armedAt);
+  expect((await page.evaluate(() => window.taut.rollers())).length).toBeGreaterThan(0);
+
+  await page.keyboard.down('KeyF');
+  await page.waitForFunction(() => window.taut.player().charge === 1);
+  await page.keyboard.up('KeyF');
+
+  await page.waitForFunction(() => window.taut.score().shattered > 0);
+  await expect(page.locator('#stat-broken')).not.toHaveText('0');
+});

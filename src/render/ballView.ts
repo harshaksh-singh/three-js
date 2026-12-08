@@ -68,3 +68,40 @@ export class PlayerView extends BallView {
     this.object.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
   }
 }
+
+const EDGE_CALM = new THREE.Color(1.3, 0.16, 0.42);
+const EDGE_STRAINED = new THREE.Color(3.2, 2.2, 1.0);
+
+/** A Roller: a dark faceted lump with lit edges that flare as the floor loads it. */
+export class RollerView extends BallView {
+  private readonly edgeMaterial = new THREE.LineBasicMaterial({ color: EDGE_CALM.clone() });
+
+  constructor(radius: number) {
+    super(radius);
+
+    const shape = new THREE.IcosahedronGeometry(radius, 0);
+    const body = new THREE.Mesh(
+      shape,
+      new THREE.MeshStandardMaterial({
+        color: 0x1c060e,
+        metalness: 0.4,
+        roughness: 0.55,
+        flatShading: true,
+      }),
+    );
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(shape), this.edgeMaterial);
+    edges.scale.setScalar(1.01);
+    this.shell.add(body, edges);
+  }
+
+  /**
+   * @param strain how close the Roller is to breaking: 0 at rest, 1 at its limit
+   */
+  show(strain: number): void {
+    this.edgeMaterial.color.copy(EDGE_CALM).lerp(EDGE_STRAINED, Math.min(Math.max(strain, 0), 1));
+  }
+
+  dispose(): void {
+    this.edgeMaterial.dispose();
+  }
+}

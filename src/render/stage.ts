@@ -34,7 +34,7 @@ export class Stage {
     this.scene.add(key, new THREE.HemisphereLight(0x5f9dff, 0x04050a, 1.1));
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.5, 600);
-    this.camera.position.set(0, 34, 31);
+    this.camera.position.set(0, 30, 27);
 
     // The left button belongs to the game; the camera gets the other two.
     this.controls = new OrbitControls(this.camera, canvas);

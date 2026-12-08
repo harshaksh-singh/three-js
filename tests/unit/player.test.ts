@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { THE_DRUM } from '../../src/sim/arenas';
-import { SIM_DT } from '../../src/sim/constants';
+import { GRAVITY, SIM_DT } from '../../src/sim/constants';
 import { drumLayout } from '../../src/sim/layout';
 import { createSurfaceSample } from '../../src/sim/membrane';
 import { PLAYER } from '../../src/sim/player';
-import { GRAVITY, Simulation } from '../../src/sim/simulation';
+import { Simulation } from '../../src/sim/simulation';
 
 function newSim(): Simulation {
   return new Simulation(drumLayout(THE_DRUM));

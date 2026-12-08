@@ -7,3 +7,6 @@ export const SIM_DT = 1 / SIM_HZ;
  * how heavy they are, which is what changes their wave speed.
  */
 export const TENSION = 648;
+
+/** Downward acceleration of everything that is not held up, in m/s^2. */
+export const GRAVITY = 9.81;

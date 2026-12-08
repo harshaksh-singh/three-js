@@ -184,8 +184,13 @@ Upgrades change the physics the player commands, not only its numbers.
   luminous grid, and colour that tracks real motion: cool cyan at rest, hot pink where the
   surface is fast or steep, amber at the extremes. Gel is violet. The pinned rim is dark
   plating with a lit seam.
-- **Sound:** synthesised in the browser and driven by simulation energy. Sound gives feedback
-  but is never needed to play.
+- **Sound:** synthesised in the browser, with no audio files. Effects are driven by what the
+  simulation reports: a stomp's thump scales with its charge, a landing with its speed of
+  impact, and each sound is placed left or right by where it happened. The two beeps before
+  a ram are the one sound that matters for play, and they always come with the white flash,
+  so the game stays playable with sound off. The music is a single piece in layers that
+  follow the game: a pad and slow arpeggio on the menu, bass and drums in a fight, and a
+  faster, darker variation for bosses.
 - **Assets:** everything is generated in code.
 
 ## 11. Scope and order of work

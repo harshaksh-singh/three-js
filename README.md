@@ -22,7 +22,7 @@ enemy including two bosses, and a twenty-round campaign that can be won or lost.
 | Bosses: the Warden and the Tyrant                    | Done        |
 | Twenty rounds, lives, difficulty, winning and losing | Done        |
 | More materials, tears, upgrades, more arenas         | Not started |
-| Sound                                                | Not started |
+| Sound effects and music                              | Done        |
 
 ## How to play
 
@@ -65,6 +65,20 @@ Enemies get faster, quicker to ram and a little harder to break with every round
   glowing gaps have no rim: get knocked through one and you are gone.
 - **Your dent pulls things in.** Enemies slide towards you, which gathers them for one stomp.
 
+### Sound
+
+Everything you hear is generated in the browser as the game runs; there are no audio files.
+
+- **Effects** follow what actually happens: the thump of a stomp grows with its charge, a
+  landing with how fast you came down, and sounds come from the left or right depending on
+  where they are on screen. Bigger enemies sound lower.
+- **Two sharp beeps** mean an enemy is winding up a ram. They are worth learning.
+- **A rising hum** follows your charge, and a low rumble follows how much the floor is moving.
+- **The music** is one piece in layers: calm on the start screen, bass and drums in a fight,
+  faster and darker against a boss.
+- Sound starts with your first key press, because browsers do not allow it sooner. `M`
+  switches it off and on.
+
 ### Difficulty
 
 Chosen on the start screen with `1`, `2` or `3`.
@@ -101,6 +115,7 @@ Then open the address Vite prints, normally http://localhost:5173.
 | `Enter`                   | Start, or play again once a game is over                |
 | `1` `2` `3`               | Difficulty, on the start screen                         |
 | `P`                       | Pause and resume                                        |
+| `M`                       | Sound on or off (remembered)                            |
 | `R`                       | Back to the start screen                                |
 
 ## Scripts
@@ -127,6 +142,7 @@ src/
   render/   membrane mesh and shaders, ball views, backdrop, field inspector
   input/    keyboard and mouse
   ui/       lives, round banners, start and end screens
+  audio/    sound effects and music, synthesised with the Web Audio API
   main.ts   wires it all together
 tests/
   unit/     solver physics, contact, player moves, enemies, rounds and lives
@@ -142,5 +158,6 @@ docs/       design and technical notes
 
 ## Tech
 
-TypeScript, Three.js, Rapier, Vite, Vitest, Playwright. All geometry, shading and effects are
-generated in code; there are no imported models, textures or audio files.
+TypeScript, Three.js, Rapier, the Web Audio API, Vite, Vitest, Playwright. All geometry,
+shading, sound and music are generated in code; there are no imported models, textures or
+audio files.

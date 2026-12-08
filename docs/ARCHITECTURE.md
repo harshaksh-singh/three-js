@@ -258,12 +258,45 @@ With the current numbers, a scripted player that sidesteps every ram perfectly w
 and loses around round 14 to 16 on Normal and Hard; one that only mashes stomp loses in
 round 13; one that does nothing loses in round 1.
 
+## Sound
+
+Sound follows the same split as everything else: the simulation reports, and something
+outside it reacts.
+
+```
+sim/        Simulation collects events as they happen: slam, jump, land, hit, windup, ...
+              │  drainEvents(), once per frame
+audio/      cues.ts    which music fits the game's phase; where a sound sits left to right
+            score.ts   the music as data: which notes fall on which step
+            engine.ts  the only file that touches the Web Audio API
+```
+
+- **Events, not polling.** A stomp lasts one simulation step, and a frame can cover several
+  steps or none, so watching state from the render loop would miss things. Each step the
+  player and the enemies leave short notes of what they did (`cues`); the simulation turns
+  them into events with a position and hands them over when asked. The queue is capped, so
+  it cannot grow if nothing is listening, and the simulation never depends on anyone doing so.
+- **No audio files.** Effects are built from a few oscillators and filtered noise with
+  pitch and volume envelopes. That keeps the game a single small download with nothing to
+  license, and lets a sound be shaped by the event: its strength, its position, the size of
+  the enemy.
+- **The music is data.** `score.ts` is pure: given a step number and a mood it returns the
+  notes that start there. It can be tested without a speaker (the layers build up as
+  intended, the arpeggio stays inside its chord, the loop closes). The engine schedules
+  those notes a little ahead of the audio clock, the standard way to keep time steady when
+  the page itself is busy.
+- **One limiter at the end.** Everything passes through a compressor, so a dozen enemies
+  breaking at once cannot clip. The same sound also cannot start twice within 45 ms.
+- **A meter for testing.** A tap after the limiter reports the peak output level. The browser
+  tests use it to check there is real signal after a stomp and that it stays well below
+  clipping, which is as close as an automated test gets to listening.
+
 ## Testing
 
-| Level      | Tool                         | What it covers                                                                                       |
-| ---------- | ---------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Unit       | Vitest                       | The solver against known physics; contact; player moves; every enemy kind; rounds, lives, difficulty |
-| End to end | Playwright                   | The built game boots in Chromium, takes keyboard input, breaks an enemy, pauses, loses and restarts  |
-| Static     | TypeScript, ESLint, Prettier | Types, lint rules, formatting                                                                        |
+| Level      | Tool                         | What it covers                                                                                                                     |
+| ---------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Unit       | Vitest                       | The solver against known physics; contact; player moves; every enemy kind; rounds and difficulty; reported events; the music score |
+| End to end | Playwright                   | The built game boots in Chromium, takes keyboard input, breaks an enemy, pauses, loses and restarts, and produces sound            |
+| Static     | TypeScript, ESLint, Prettier | Types, lint rules, formatting                                                                                                      |
 
 All of them run in CI on every push (`.github/workflows/ci.yml`).

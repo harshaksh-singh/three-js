@@ -1,0 +1,194 @@
+# TAUT: game design
+
+**One line:** a 3D arena action game where the floor is a wave-simulated membrane, and every
+kill comes from how you shape that surface.
+
+**Platform:** desktop browser, keyboard and mouse. **Length:** one run of about 20–25 minutes.
+
+## 1. Pillars
+
+1. **The floor is the weapon.** Nothing has a damage radius. Enemies are thrown only by what
+   the surface under them actually does.
+2. **Real waves, readable waves.** Waves travel, reflect, bend and add up as physics says,
+   and move slowly enough that the player can see them coming and plan around them.
+3. **Depth from one system.** New enemies, materials and upgrades change how the same wave
+   physics is used. They do not add separate mini-systems.
+
+## 2. Related games
+
+| Established idea                | Example                                 | What it does not do                             |
+| ------------------------------- | --------------------------------------- | ----------------------------------------------- |
+| Ball brawler on floating arenas | Deformers (2017)                        | Rigid floor; opponents are rammed directly      |
+| Terrain deformation in combat   | Fracture (2008)                         | Ground is raised or lowered; nothing propagates |
+| Knocking enemies off an arena   | Out of Space, ShieldMan                 | Guns or shields on a fixed floor                |
+| Floors that fall away           | Neverfall, Abyssal Fall                 | Tiles drop on a timer                           |
+| Wave simulation                 | waveSim (itch.io sandbox)               | No game built on it                             |
+| Ground-pound shockwaves         | Platformers and hero shooters generally | A scripted radius, not a simulated wave         |
+
+Two lessons from reviews of those games shape this design: Deformers was criticised for
+lacking strategic depth, and Fracture's deformation was said to stay the same from start to
+finish. Sections 5 and 8 are the answer to both.
+
+## 3. Core loop
+
+- **Moment (5 s):** read the surface, position, charge and aim a stomp, watch the wave travel,
+  then reposition, anchor or jump.
+- **Round (60–90 s):** a scripted wave of enemies. Clear it and pick one of three upgrades.
+- **Arena (about 4 min):** three rounds, then an elite or a boss.
+- **Run:** five arenas and a final boss, on three lives.
+- **Between runs:** the save file unlocks more arenas and upgrades.
+
+Enemies die by leaving the arena, falling through a tear, or being launched hard enough to
+shatter on landing. The player loses a life the same ways.
+
+## 4. Player
+
+The player is the Weight: a small, dense ball.
+
+| Verb                   | What it does to the physics                                |
+| ---------------------- | ---------------------------------------------------------- |
+| Roll                   | Body weight makes a moving dent; loose things roll into it |
+| Jump                   | Waves pass underneath; landing is itself a stomp           |
+| Stomp (hold to charge) | A ring wave; charge sets its strength and width            |
+| Aimed slam             | A directional beam of wave energy                          |
+| Anchor (hold)          | Become heavy: deeper dent, hard to throw, slow             |
+
+The aimed slam is a short row of five impulses fired with small delays between them. The
+delays steer the combined wave into a beam. It trades width for reach.
+
+## 5. The floor
+
+### Wave behaviour that matters in play
+
+| Behaviour      | Where it comes from                    | How the player uses it                       |
+| -------------- | -------------------------------------- | -------------------------------------------- |
+| Propagation    | The wave equation                      | Attacks take time to arrive; lead the target |
+| Reflection     | Pinned and open edges                  | Bank a wave off the rim to hit from behind   |
+| Interference   | Waves add                              | Two crests meeting launch what one cannot    |
+| Cancellation   | Waves add, with opposite sign          | Parry an incoming wave with a timed stomp    |
+| Refraction     | Speed differs between materials        | Slow zones steepen and bend waves            |
+| Standing waves | Rhythmic driving of a bounded membrane | Calm lines form between violent ones         |
+
+A body leaves the surface only when the surface throws it hard enough. One ordinary wave is
+tuned to be not quite enough for tougher enemies, so combining waves is required and not just
+rewarded.
+
+### Materials
+
+| Material  | Wave behaviour           | Role                                            |
+| --------- | ------------------------ | ----------------------------------------------- |
+| Rubber    | Baseline                 | Default floor                                   |
+| Drumskin  | Fast, low damping        | Waves travel far and come back                  |
+| Gel       | Slow, heavy damping      | Shelter that also swallows the player's attacks |
+| Slack net | Very slow                | Waves bunch up and steepen                      |
+| Steel     | Pinned                   | Reflector; solid footing                        |
+| Glass     | Tears when overstretched | The arena shrinks as the fight escalates        |
+
+## 6. Enemies
+
+Every enemy reads the same surface data the player's body uses. A short list of active wave
+fronts lets them estimate when a wave will reach them.
+
+| Enemy   | Behaviour                              | Counter                                             |
+| ------- | -------------------------------------- | --------------------------------------------------- |
+| Roller  | Chases; drifts downhill                | Lure it into your dent, then stomp                  |
+| Hopper  | Jumps just before a wave arrives       | Two staggered waves; the second catches the landing |
+| Surfer  | Rides crests to gain speed             | Stand in gel, or cancel the wave it rides           |
+| Limpet  | Clamps down and becomes a pinned point | Reflect a wave into it while it moves               |
+| Stomper | Makes its own waves                    | Parry, or add your wave to its wave                 |
+| Leech   | Slackens the floor around itself       | Kill it first, or use its slack zone                |
+
+### Bosses
+
+- **The Tuner** retunes sectors between fast and slow, then drives the whole floor in rhythm.
+  Standing waves form, and the fight has to be held from the calm lines between them.
+- **The Seamstress** cuts tears across the arena and stitches in glass and gel.
+- **Undertow** moves beneath the membrane, pushing up a travelling hill. It is vulnerable only
+  where two of the player's waves meet above it.
+
+## 7. Hazards and objects
+
+Tears and open edges, burrs (spiked weights that roll into any dent), boulders, pegs (drive
+one in to pin a point), tension pylons (stomp to retune a sector), pistons that push the floor
+from below, and charges that explode as a point impulse.
+
+## 8. Upgrades
+
+Upgrades change the physics the player commands, not only its numbers.
+
+| Upgrade      | Effect                                                           |
+| ------------ | ---------------------------------------------------------------- |
+| Echo         | Each stomp repeats after 0.6 s, so the player can self-interfere |
+| Phased Heel  | Narrower, longer slam beam                                       |
+| Dead Weight  | Anchor makes a deeper well                                       |
+| Counterphase | Wider parry window                                               |
+| Featherfall  | Higher jump, heavier landing                                     |
+| Peg Belt     | Carry two pegs                                                   |
+| Tuning Fork  | Charged stomps briefly show where waves will focus               |
+
+## 9. Arenas
+
+| Arena          | Shape and edges                | What it teaches                             |
+| -------------- | ------------------------------ | ------------------------------------------- |
+| The Drum       | Circle, pinned rim             | Stomps reflect and refocus                  |
+| The Raft       | Rectangle, open edges, gel     | No rim to save you; damping                 |
+| Whisper Hall   | Ellipse, drumskin              | A stomp at one focus converges at the other |
+| Patchwork      | Mixed materials, glass, pylons | Bending waves; tearing                      |
+| The Ring       | Ring with a central hole       | Waves travel around the loop                |
+| The Great Drum | Large circle                   | Everything, against Undertow                |
+
+## 10. Look and sound
+
+- **Look:** dark science fiction. A black void, a deep blue membrane drawn with a fine
+  luminous grid, and colour that tracks real motion: cool cyan at rest, hot pink where the
+  surface is fast or steep, amber at the extremes. Gel is violet. The pinned rim is dark
+  plating with a lit seam.
+- **Sound:** synthesised in the browser and driven by simulation energy. Sound gives feedback
+  but is never needed to play.
+- **Assets:** everything is generated in code.
+
+## 11. Scope and order of work
+
+The first target is a small playable slice that answers one question: is fighting with real
+waves fun?
+
+**Minimum playable version**
+
+- One arena (the Drum) with rubber and gel
+- The wave solver and two-way contact between bodies and the floor
+- Roll, jump, charged stomp, anchor
+- Roller and Hopper
+- Five rounds, three lives, a basic interface, restart
+- A debug view of the raw field
+
+It passes if a Hopper can be killed on purpose with two timed waves, repeatedly; if no enemy
+is ever moved by anything except the floor or another body; if it holds 60 fps; and if playing
+one round makes you want another.
+
+**Milestones**
+
+| #   | Content                                              | State |
+| --- | ---------------------------------------------------- | ----- |
+| 0   | Project setup, tests, CI                             | Done  |
+| 1   | Wave solver, membrane rendering, field inspector     | Done  |
+| 2   | Body contact, player controls, first enemies, rounds |       |
+| 3   | More materials, tears, pegs, remaining enemies       |       |
+| 4   | Aimed slam, parry, upgrades, save                    |       |
+| 5   | Five arenas, the Tuner                               |       |
+| 6   | The Seamstress, Undertow, ending                     |       |
+| 7   | Audio, menus, tutorial, visual polish                |       |
+| 8   | Balance, performance                                 |       |
+
+Work stops after milestone 2 until the minimum version has been played and judged. If time
+runs short later, the cut order is: Undertow, the aimed slam, the Ring, the Leech.
+
+## 12. Risks
+
+| Risk                       | Mitigation                                                       |
+| -------------------------- | ---------------------------------------------------------------- |
+| Body contact is unstable   | Capped stiffness, damping, 120 Hz step, load limits              |
+| Waves are hard to read     | Slow wave speeds, grid lines, motion-driven colour               |
+| Interference is too subtle | Launch thresholds that one wave cannot reach; Echo upgrade early |
+| Parry feels unreliable     | Generous window; judged near the player, not everywhere          |
+| Enemies dodge unfairly     | Per-enemy reaction delay and error, tuned by playtest            |
+| Scope                      | The playable slice comes first; the cut order above              |

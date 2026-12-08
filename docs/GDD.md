@@ -128,7 +128,8 @@ Building the enemies showed what waves can and cannot do, and the kill rule foll
 - **Only the player's waves count.** The floor jolts enemies for many other reasons: their
   own rams, the rim, each other, the player's dent rolling past. When those counted, enemies
   shattered for no reason a player could see. So a hit only registers for about two seconds
-  after the player has made a shockwave: a stomp, a jump's push-off or a landing.
+  after the player has attacked: a stomp, or the landing from a dive. A plain jump
+  shakes the floor but is not an attack; it made the game too easy when it was.
 - **Tougher enemies have plates.** A Brute takes two hits, the bosses six and nine, with a
   moment of safety after each.
 - **Ring-outs are for ramming and for the rim.** An enemy caught near a gap has nothing to

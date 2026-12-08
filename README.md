@@ -36,10 +36,10 @@ the edge. A life is lost each time you fall. Round 10 and round 20 are boss roun
   hard enough to shatter.
 - **Closer is stronger.** The wave fades as it spreads. A full charge reaches about four and
   a half metres, half a charge about two, a quick tap breaks nothing.
-- **A jump is a small shockwave too**, when you push off and again when you land. It only
-  breaks things right next to you.
-- **Nothing else breaks them.** Not bumping into each other, not hitting the rim, not you
-  rolling past. If something shattered, one of your waves reached it.
+- **A jump is not an attack.** It shakes the floor, and a Hopper will jump at it, which you
+  can use to bait one. But only a stomp, or the landing from a dive, breaks anything.
+- **Nothing else breaks them.** Not jumping, not bumping into each other, not hitting the
+  rim, not you rolling past. If something shattered, one of your waves reached it.
 - **Edges that glow brighter are closer to breaking.** An enemy's outline flares as the floor
   loads it.
 
@@ -78,6 +78,13 @@ Everything you hear is generated in the browser as the game runs; there are no a
   faster and darker against a boss.
 - Sound starts with your first key press, because browsers do not allow it sooner. `M`
   switches it off and on.
+
+### Smoothness
+
+The game draws at whatever rate your display runs, 60 Hz or higher, and motion stays even at
+any of them. If your graphics card cannot keep up, the game lowers its render resolution a
+step at a time until it can, and raises it again when there is room. Press `F2` to see the
+current frame rate, the worst recent frame and the resolution in use.
 
 ### Difficulty
 

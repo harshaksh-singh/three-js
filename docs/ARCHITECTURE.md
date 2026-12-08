@@ -38,16 +38,41 @@ browser and no mocks.
 
 ```
 requestAnimationFrame
+  ├─ FrameMeter / QualityGovernor: is the machine keeping up? adjust resolution if not
   ├─ FixedStepper: how many 1/120 s steps fit in the time since last frame?
   ├─ for each step:  Simulation.step()
-  ├─ MembraneView.sync(): copy heights and velocities into a texture
-  ├─ FieldInspector.update(): repaint the debug panel if it is open
+  ├─ play a sound for each event the steps reported
+  ├─ draw everything part-way between its last two steps (see below)
+  ├─ MembraneView.sync(): copy blended heights into a texture
+  ├─ Hud.update(): touch the page only where something changed
   └─ Stage.render(): draw, bloom, tone-map
 ```
 
 The simulation always advances in steps of exactly 1/120 s. A slow frame runs more steps, a
 fast frame may run none. If the page stalls badly, at most eight steps are run and the rest of
 the backlog is dropped, so a hitch slows the game briefly but can never snowball.
+
+### Smooth motion
+
+Three separate things can make a game stutter, and each has its own answer here.
+
+- **Steps and frames do not line up.** At 120 steps a second, a 144 Hz display gets one step
+  on most frames and none on some; a 60 Hz display with uneven frame times gets one, two or
+  three. Drawn straight from the latest step, that is visible as judder even at a perfect
+  frame rate. So every ball and the membrane keep their state from one step earlier, and the
+  renderer draws each of them blended between the two by how far the present moment is
+  through the current step (`FixedStepper.alpha`). The cost is one step, 8 ms, of delay.
+  This is also why the game does not lock itself to 60 fps: it does not need to.
+- **The graphics card cannot keep up.** `QualityGovernor` watches frame times a window at a
+  time. If the average drops below about 57 fps it lowers the render resolution one level;
+  after a good stretch it tries the level above again, and if that fails it waits twice as
+  long before the next try. A single long frame, or a hidden tab, changes nothing.
+- **Something new appears.** The first time a kind of object is drawn, its shader has to be
+  built, which can freeze the picture for tens of milliseconds. Every kind of enemy is built
+  once behind the start screen so that does not happen mid-fight.
+
+Smaller savings: the HUD only writes to the page when a value has changed, the inspector
+does no work while closed, and audio parameters are only rescheduled when they have moved.
 
 ## Key decisions
 
@@ -204,7 +229,8 @@ a Brute: on a ball three times the player's mass, a full stomp read no higher th
 own rolling about.
 
 **Only the player's waves count.** A hit registers only while `waveLive` is set, which it is
-for 2.2 seconds after the player stomps, pushes off for a jump or lands from a flight. The
+for 2.2 seconds after the player releases a stomp or lands from a dive. A plain jump moves
+the floor just as much as the figures above show, but it is not an attack and sets nothing. The
 load itself is still the true contact force; the gate only decides _when_ it is allowed to
 matter. Without it, enemies broke from their own rams, from hitting the rim, from each
 other's landings and from the player's dent passing under them, and to a player that looked

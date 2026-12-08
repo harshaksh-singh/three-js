@@ -79,3 +79,24 @@ test('the keyboard steers the ball', async ({ page }) => {
   const moved = await page.evaluate(() => window.taut.player());
   expect(moved.x).toBeGreaterThan(0.2);
 });
+
+test('space jumps and holding F charges a stomp', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.taut?.tick() > 90);
+  const restY = (await page.evaluate(() => window.taut.player())).y;
+
+  await page.keyboard.down('Space');
+  await page.waitForFunction((from) => window.taut.player().y > from + 0.5, restY);
+  await page.keyboard.up('Space');
+  await page.waitForFunction(() => window.taut.player().grounded);
+
+  await page.keyboard.down('KeyF');
+  await page.waitForFunction(() => window.taut.player().charge > 0.5);
+  await page.keyboard.up('KeyF');
+
+  // The release empties the charge and drives the ball down into the membrane.
+  await page.waitForFunction((from) => {
+    const player = window.taut.player();
+    return player.charge === 0 && player.y < from - 0.4;
+  }, restY);
+});

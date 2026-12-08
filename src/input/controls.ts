@@ -4,12 +4,24 @@ const FORWARD = ['KeyW', 'ArrowUp'];
 const BACK = ['KeyS', 'ArrowDown'];
 const LEFT = ['KeyA', 'ArrowLeft'];
 const RIGHT = ['KeyD', 'ArrowRight'];
+const JUMP = ['Space'];
+const STOMP = ['KeyF', 'KeyJ'];
+const ANCHOR = ['ShiftLeft', 'ShiftRight'];
 
 /** Tracks which keys are down and turns them into what the player is asking for. */
 export class Controls {
   private readonly held = new Set<string>();
+  private mouseStomp = false;
 
-  constructor() {
+  /** @param surface the element that takes mouse clicks for stomping */
+  constructor(surface: HTMLElement) {
+    surface.addEventListener('pointerdown', (event) => {
+      if (event.button === 0) this.mouseStomp = true;
+    });
+    window.addEventListener('pointerup', (event) => {
+      if (event.button === 0) this.mouseStomp = false;
+    });
+
     window.addEventListener('keydown', (event) => {
       this.held.add(event.code);
       // Stop the arrow keys and space from scrolling the page.
@@ -17,7 +29,10 @@ export class Controls {
     });
     window.addEventListener('keyup', (event) => this.held.delete(event.code));
     // A key released while the window is elsewhere would otherwise stay "down" forever.
-    window.addEventListener('blur', () => this.held.clear());
+    window.addEventListener('blur', () => {
+      this.held.clear();
+      this.mouseStomp = false;
+    });
   }
 
   /**
@@ -33,6 +48,10 @@ export class Controls {
     // The camera's right-hand direction is its heading turned a quarter circle.
     out.moveX = heading.x * ahead - heading.z * side;
     out.moveZ = heading.z * ahead + heading.x * side;
+
+    out.jump = this.any(JUMP);
+    out.stomp = this.mouseStomp || this.any(STOMP);
+    out.anchor = this.any(ANCHOR);
   }
 
   private axis(positive: string[], negative: string[]): number {

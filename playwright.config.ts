@@ -16,6 +16,8 @@ export default defineConfig({
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
+        // A small window keeps software-rendered frames quick.
+        viewport: { width: 640, height: 360 },
         // Headless machines have no GPU, so let Chromium fall back to software WebGL.
         launchOptions: { args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
       },

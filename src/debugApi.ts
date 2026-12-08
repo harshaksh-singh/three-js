@@ -10,6 +10,9 @@ export interface PlayerSnapshot {
   grounded: boolean;
   /** How hard the membrane is pushing on the ball, in newtons. */
   support: number;
+  /** How far a stomp is charged, 0 to 1. */
+  charge: number;
+  anchored: boolean;
 }
 
 /**
@@ -49,7 +52,8 @@ export function installDebugApi(sim: Simulation): () => Partial<PlayerInput> | n
     sample: (x, z) => sim.membrane.sample(x, z, createSurfaceSample()),
     player: () => {
       const { x, y, z, speed, grounded, support } = sim.player.ball;
-      return { x, y, z, speed, grounded, support };
+      const { charge, anchored } = sim.player;
+      return { x, y, z, speed, grounded, support, charge, anchored };
     },
     hold: (input) => (forced = input),
     release: () => (forced = null),

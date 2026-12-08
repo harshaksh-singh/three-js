@@ -34,6 +34,8 @@ export class BallView {
 }
 
 const BAND_REST = new THREE.Color(0.08, 0.62, 1.05);
+const BAND_CHARGED = new THREE.Color(2.4, 1.25, 0.3);
+const BAND_ANCHORED = new THREE.Color(1.5, 1.7, 2.0);
 
 /** The Weight: a dark metal ball wrapped in three lit bands that show it rolling. */
 export class PlayerView extends BallView {
@@ -55,5 +57,14 @@ export class PlayerView extends BallView {
       if (tip) ring.quaternion.setFromAxisAngle(tip, Math.PI / 2);
       this.shell.add(ring);
     }
+  }
+
+  /** Shows what the ball is doing: bands heat up as a stomp charges and whiten while anchored. */
+  show(charge: number, anchored: boolean): void {
+    const color = this.bandMaterial.color;
+    color.copy(anchored ? BAND_ANCHORED : BAND_REST).lerp(BAND_CHARGED, charge);
+    // An anchored ball looks squat, as if pressed into the floor.
+    const squash = anchored ? 0.9 : 1 - 0.12 * charge;
+    this.object.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
   }
 }

@@ -60,7 +60,7 @@ export class Simulation {
   }
 
   step(): void {
-    this.player.update(this.input);
+    this.player.update(this.input, this.membrane, SIM_DT);
 
     // Forces are worked out from the state at the start of the step, then the
     // membrane and the balls both advance with them. Each side gets exactly
@@ -93,6 +93,7 @@ export class Simulation {
 
   private placePlayer(): void {
     const ball = this.player.ball;
+    this.player.clear();
     ball.place(0, this.membrane.sample(0, 0, this.sample).height + ball.radius, 0);
   }
 }

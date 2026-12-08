@@ -34,7 +34,7 @@ async function start(): Promise<void> {
   const playerView = new PlayerView(PLAYER.radius);
   stage.scene.add(view.mesh, playerView.object, createBackdrop(THE_DRUM.radius));
 
-  const controls = new Controls();
+  const controls = new Controls(canvas);
   const picker = new SurfacePicker(stage.camera, canvas, sim.membrane);
   const inspector = new FieldInspector(hud, sim.membrane);
   const stepper = new FixedStepper(SIM_DT);
@@ -98,11 +98,19 @@ async function start(): Promise<void> {
 
     const ball = sim.player.ball;
     playerView.update(ball, paused ? 0 : elapsed);
+    playerView.show(sim.player.charge, sim.player.anchored);
     stage.follow(ball.x, ball.z, elapsed);
 
     view.clearShadows();
     sim.membrane.sample(ball.x, ball.z, ground);
     view.addShadow(ball.x, ball.z, ball.radius, ball.y - ball.radius - ground.height);
+
+    // While a stomp charges, a ring on the floor grows with it.
+    if (sim.player.charge > 0) {
+      view.showReticle(ball.x, ball.z, 0.9 + 1.3 * sim.player.charge, sim.player.charge);
+    } else {
+      view.hideReticle();
+    }
 
     const over = pointer.inside && picker.pick(pointer.x, pointer.y, hit);
     if (over) sim.membrane.sample(hit.x, hit.z, probe);

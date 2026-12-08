@@ -3,6 +3,14 @@ import type { Enemy, EnemyKind } from './enemy';
 import { isBoss } from './kinds';
 import type { Round } from './rounds';
 import type { Simulation } from './simulation';
+import {
+  boostsFor,
+  noLevels,
+  offerUpgrades,
+  type Boosts,
+  type Levels,
+  type UpgradeId,
+} from './upgrades';
 
 /**
  * Where the game is in its arc.
@@ -11,17 +19,37 @@ import type { Simulation } from './simulation';
  * - intro: a short breath before a round's enemies arrive
  * - fight: enemies are arriving or still alive
  * - cleared: the round is done and the next has not begun
+ * - upgrade: waiting for the player to pick an upgrade
  * - won / lost: over, until restarted
  */
-export type Phase = 'ready' | 'intro' | 'fight' | 'cleared' | 'won' | 'lost';
+export type Phase = 'ready' | 'intro' | 'fight' | 'cleared' | 'upgrade' | 'won' | 'lost';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
-/** Threat is how much tougher enemies are: `base` in round one, plus `growth` by the last. */
-export const DIFFICULTY: Record<Difficulty, { lives: number; base: number; growth: number }> = {
-  easy: { lives: 5, base: 0, growth: 0.5 },
-  normal: { lives: 3, base: 0.15, growth: 0.85 },
-  hard: { lives: 3, base: 0.4, growth: 1 },
+/**
+ * Threat is how much tougher enemies are: `base` in round one, plus `growth` by the last.
+ * `points` scales the score, so a harder game is worth more.
+ */
+export const DIFFICULTY: Record<
+  Difficulty,
+  { lives: number; base: number; growth: number; points: number }
+> = {
+  easy: { lives: 5, base: 0, growth: 0.5, points: 0.5 },
+  normal: { lives: 3, base: 0.15, growth: 0.85, points: 1 },
+  hard: { lives: 3, base: 0.4, growth: 1, points: 1.5 },
+};
+
+export const POINTS = {
+  enemy: { roller: 100, hopper: 150, brute: 300, warden: 2500, tyrant: 6000 } as Record<
+    EnemyKind,
+    number
+  >,
+  /** Knocking something off the arena is harder than breaking it, and worth more. */
+  ringOutBonus: 1.5,
+  /** Per round cleared, times the round's number. */
+  round: 250,
+  /** Per life left at the end of a won game. */
+  life: 1500,
 };
 
 export const RULES = {
@@ -53,11 +81,18 @@ export class Director {
   lives = RULES.lives;
   /** Takes effect the next time a game is started. */
   difficulty: Difficulty = 'normal';
+  score = 0;
+  /** How many times each upgrade has been taken this game. */
+  levels: Levels = noLevels();
+  /** The upgrades on offer while the phase is `upgrade`. */
+  choices: UpgradeId[] = [];
 
   private timer = 0;
   private clock = 0;
   private queue: Pending[] = [];
   private spawned = 0;
+  private boosts: Boosts = boostsFor(noLevels());
+  private seed = 1;
 
   constructor(readonly rounds: readonly Round[]) {
     if (rounds.length === 0) throw new Error('a game needs at least one round');
@@ -86,21 +121,41 @@ export class Director {
   }
 
   start(): void {
-    this.round = 0;
-    this.lives = this.startingLives;
-    this.spawned = 0;
+    this.clear();
     this.beginIntro();
   }
 
   reset(): void {
+    this.clear();
     this.phase = 'ready';
-    this.round = 0;
-    this.lives = this.startingLives;
-    this.queue = [];
-    this.spawned = 0;
+  }
+
+  /**
+   * Takes one of the upgrades on offer and moves on to the next round.
+   *
+   * @returns false if there is nothing to choose, or no such choice
+   */
+  choose(index: number): boolean {
+    const id = this.phase === 'upgrade' ? this.choices[index] : undefined;
+    if (!id) return false;
+
+    this.levels[id]++;
+    this.boosts = boostsFor(this.levels);
+    if (id === 'secondWind') this.lives++;
+    this.choices = [];
+    this.round++;
+    this.beginIntro();
+    return true;
+  }
+
+  /** Called when an enemy has gone, one way or the other. */
+  enemyDown(kind: EnemyKind, ringOut: boolean): void {
+    if (this.phase !== 'fight') return;
+    this.award(POINTS.enemy[kind] * (ringOut ? POINTS.ringOutBonus : 1));
   }
 
   update(sim: Simulation): void {
+    sim.player.boosts = this.boosts;
     switch (this.phase) {
       case 'intro':
         if (--this.timer <= 0) this.beginFight();
@@ -116,15 +171,27 @@ export class Director {
           this.spawn(sim, this.queue.shift()!.kind);
         }
         if (this.queue.length === 0 && sim.enemies.length === 0) {
-          this.phase = this.round === this.rounds.length - 1 ? 'won' : 'cleared';
-          this.timer = Math.round(RULES.clearedTime * SIM_HZ);
+          this.award(POINTS.round * (this.round + 1));
+          if (this.round === this.rounds.length - 1) {
+            this.award(POINTS.life * this.lives);
+            this.phase = 'won';
+          } else {
+            this.phase = 'cleared';
+            this.timer = Math.round(RULES.clearedTime * SIM_HZ);
+          }
         }
         break;
 
       case 'cleared':
         if (--this.timer <= 0) {
-          this.round++;
-          this.beginIntro();
+          this.choices = offerUpgrades(this.levels, () => this.random());
+          if (this.choices.length > 0) {
+            this.phase = 'upgrade';
+          } else {
+            // Everything is already at its limit: nothing to pick, straight on.
+            this.round++;
+            this.beginIntro();
+          }
         }
         break;
 
@@ -142,6 +209,28 @@ export class Director {
     if (this.lives > 0) return true;
     this.phase = 'lost';
     return false;
+  }
+
+  private clear(): void {
+    this.round = 0;
+    this.lives = this.startingLives;
+    this.score = 0;
+    this.levels = noLevels();
+    this.boosts = boostsFor(this.levels);
+    this.choices = [];
+    this.queue = [];
+    this.spawned = 0;
+    this.seed = 1;
+  }
+
+  private award(points: number): void {
+    this.score += Math.round(points * DIFFICULTY[this.difficulty].points);
+  }
+
+  /** A small repeatable generator, so the same game offers the same upgrades. */
+  private random(): number {
+    this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0;
+    return this.seed / 0x100000000;
   }
 
   private beginIntro(): void {

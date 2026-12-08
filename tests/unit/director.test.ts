@@ -97,6 +97,8 @@ describe('rounds', () => {
     expect(director.phase).toBe('cleared');
 
     run(sim, RULES.clearedTime + 0.1);
+    expect(director.phase).toBe('upgrade');
+    expect(director.choose(0)).toBe(true);
     expect(director.round).toBe(1);
     expect(director.phase).toBe('intro');
 
@@ -111,6 +113,7 @@ describe('rounds', () => {
       // Keep breaking whatever turns up until the round gives out.
       for (let n = 0; n < 4000 && director.round === round && !director.over; n++) {
         for (const enemy of sim.enemies) enemy.broken = true;
+        if (director.phase === 'upgrade') director.choose(0);
         sim.step();
       }
     }
@@ -347,6 +350,7 @@ describe('the campaign', () => {
     const { sim, director } = game(ROUNDS.slice(12));
     director.start();
     run(sim, 60, (n) => {
+      if (director.phase === 'upgrade') director.choose(0);
       const beat = n % 300;
       sim.input.moveX = Math.cos(n / 170);
       sim.input.moveZ = Math.sin(n / 110);
@@ -366,6 +370,7 @@ describe('the campaign', () => {
       const { sim, director } = game(ROUNDS);
       director.start();
       run(sim, 25, (n) => {
+        if (director.phase === 'upgrade') director.choose(0);
         sim.input.moveX = n % 240 < 120 ? 0.7 : -0.7;
         sim.input.stomp = n % 260 > 130;
       });

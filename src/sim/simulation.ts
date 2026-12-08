@@ -133,10 +133,12 @@ export class Simulation {
       if (enemy.broken) {
         this.removeEnemy(i);
         this.shattered++;
+        this.director?.enemyDown(enemy.kind, false);
         this.report({ type: 'shatter', x, z, kind: enemy.kind });
       } else if (enemy.ball.y < FALL_LIMIT) {
         this.removeEnemy(i);
         this.ringOuts++;
+        this.director?.enemyDown(enemy.kind, true);
         this.report({ type: 'ringout', x, z, kind: enemy.kind });
       }
     }

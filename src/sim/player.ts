@@ -2,6 +2,7 @@ import { Ball } from './ball';
 import { SIM_HZ } from './constants';
 import type { Membrane } from './membrane';
 import type { RAPIER } from './physics';
+import { ECHO_DELAY, ECHO_FALLOFF, boostsFor, noLevels, type Boosts } from './upgrades';
 
 export interface PlayerInput {
   /** World space. Length above 1 is clamped. */
@@ -83,6 +84,8 @@ export class Player {
   madeWave = false;
   readonly cues: PlayerCue[] = [];
   anchored = false;
+  /** What upgrades have changed. Set by whoever runs the game's rules. */
+  boosts: Boosts = boostsFor(noLevels());
 
   private jumpWasHeld = false;
   private stompWasHeld = false;
@@ -95,6 +98,7 @@ export class Player {
   private stepsInAir = 0;
   private fallSpeed = 0;
   private anchorSpent = false;
+  private echoes: { steps: number; impulse: number; strength: number }[] = [];
 
   constructor(world: RAPIER.World, x: number, z: number) {
     this.ball = new Ball(world, {
@@ -118,7 +122,8 @@ export class Player {
   /** A ram connected. The collision is the engine's; this removes grip so the knock carries. */
   stagger(seconds: number): void {
     if (this.anchored || this.shielded) return;
-    this.staggerSteps = Math.max(this.staggerSteps, Math.round(seconds * SIM_HZ));
+    const steps = Math.round(seconds * this.boosts.stagger * SIM_HZ);
+    this.staggerSteps = Math.max(this.staggerSteps, steps);
     this.charge = 0;
     this.cues.push({ type: 'hit' });
   }
@@ -142,7 +147,7 @@ export class Player {
     // Running dry drops the anchor, and it stays dropped until the key is let go.
     if (!input.anchor) this.anchorSpent = false;
     if (this.anchored) {
-      this.energy = Math.max(0, this.energy - PLAYER.anchorDrain * dt);
+      this.energy = Math.max(0, this.energy - PLAYER.anchorDrain * this.boosts.anchorDrain * dt);
       if (this.energy === 0) this.anchorSpent = true;
     }
     const wantAnchor = input.anchor && !this.anchorSpent;
@@ -155,6 +160,7 @@ export class Player {
     if (this.shieldSteps > 0) this.shieldSteps--;
     if (this.staggerSteps > 0) {
       this.staggerSteps--;
+      this.echoes.length = 0;
       this.jumpBuffer = 0;
       this.jumpWasHeld = input.jump;
       this.stompWasHeld = input.stomp;
@@ -172,20 +178,25 @@ export class Player {
     if (this.pushSteps > 0) this.pushOff(membrane, dt);
 
     if (ball.grounded) this.dived = false;
+    this.playEchoes(supported);
 
+    const diveCost = PLAYER.diveCost * this.boosts.diveCost;
     if (input.stomp) {
       const pressedInAir = !this.stompWasHeld && ball.airSteps > PLAYER.graceSteps;
-      if (pressedInAir && !this.dived && this.energy >= PLAYER.diveCost) {
-        this.dive();
+      if (pressedInAir && !this.dived && this.energy >= diveCost) {
+        this.dive(diveCost);
       } else if (ball.airSteps <= PLAYER.graceSteps && this.energy >= PLAYER.stompBase) {
         // The charge can only grow as far as the reserve can pay for.
         const affordable = (this.energy - PLAYER.stompBase) / PLAYER.stompPerCharge;
-        this.charge = Math.min(1, affordable, this.charge + dt / PLAYER.chargeTime);
+        const gain = dt / (PLAYER.chargeTime * this.boosts.chargeTime);
+        this.charge = Math.min(1, affordable, this.charge + gain);
       }
     } else {
       if (this.stompWasHeld && this.charge > 0 && ball.airSteps <= PLAYER.graceSteps) this.slam();
       this.charge = 0;
-      if (!this.anchored) this.energy = Math.min(1, this.energy + PLAYER.energyRegen * dt);
+      if (!this.anchored) {
+        this.energy = Math.min(1, this.energy + PLAYER.energyRegen * this.boosts.regen * dt);
+      }
     }
 
     this.jumpWasHeld = input.jump;
@@ -202,6 +213,7 @@ export class Player {
       this.ball.setMass(PLAYER.mass);
     }
     this.charge = 0;
+    this.echoes.length = 0;
     this.jumpBuffer = 0;
     this.jumpCooldown = 0;
     this.pushSteps = 0;
@@ -249,7 +261,8 @@ export class Player {
 
   private pushOff(membrane: Membrane, dt: number): void {
     const ball = this.ball;
-    const force = (PLAYER.mass * PLAYER.jumpSpeed) / (PLAYER.jumpPushSteps * dt);
+    const speed = PLAYER.jumpSpeed * this.boosts.jump;
+    const force = (PLAYER.mass * speed) / (PLAYER.jumpPushSteps * dt);
     ball.fy += force;
     membrane.applyForce(ball.x, ball.z, -force, PLAYER.jumpFootprint);
     this.pushSteps--;
@@ -258,18 +271,41 @@ export class Player {
   /** Kicks the ball only. The membrane feels it through contact. */
   private slam(): void {
     const { min, max } = PLAYER.slamImpulse;
+    const impulse = (min + (max - min) * this.charge) * this.boosts.slam;
     this.madeWave = true;
     this.cues.push({ type: 'slam', strength: this.charge });
-    this.ball.kick(0, -(min + (max - min) * this.charge), 0);
+    this.ball.kick(0, -impulse, 0);
     this.energy -= PLAYER.stompBase + PLAYER.stompPerCharge * this.charge;
+
+    for (let n = 1; n <= this.boosts.echoes; n++) {
+      const share = Math.pow(ECHO_FALLOFF, n);
+      this.echoes.push({
+        steps: Math.round(n * ECHO_DELAY * SIM_HZ),
+        impulse: impulse * share,
+        strength: this.charge * share,
+      });
+    }
   }
 
-  private dive(): void {
+  /** Fires any echo whose time has come. One that comes due in mid-air is lost. */
+  private playEchoes(supported: boolean): void {
+    for (let i = this.echoes.length - 1; i >= 0; i--) {
+      const echo = this.echoes[i];
+      if (--echo.steps > 0) continue;
+      this.echoes.splice(i, 1);
+      if (!supported) continue;
+      this.madeWave = true;
+      this.cues.push({ type: 'slam', strength: echo.strength });
+      this.ball.kick(0, -echo.impulse, 0);
+    }
+  }
+
+  private dive(cost: number): void {
     const ball = this.ball;
     const target = Math.min(ball.vy, 0) - PLAYER.diveSpeed;
     ball.kick(0, (target - ball.vy) * ball.mass, 0);
     this.dived = true;
-    this.energy -= PLAYER.diveCost;
+    this.energy -= cost;
     this.cues.push({ type: 'dive' });
   }
 }

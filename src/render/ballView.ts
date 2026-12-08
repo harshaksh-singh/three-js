@@ -5,13 +5,9 @@ import type { EnemyKind } from '../sim/enemy';
 const RIGHT = new THREE.Vector3(1, 0, 0);
 const UP = new THREE.Vector3(0, 1, 0);
 
-/**
- * Draws one ball. The simulation does not spin balls, so the view rolls them
- * itself from how far they have travelled; it looks right and changes nothing.
- */
+/** The simulation does not spin balls, so the view rolls them from how far they travel. */
 export class BallView {
   readonly object = new THREE.Group();
-  /** The part that rolls. Add meshes here. */
   protected readonly shell = new THREE.Group();
 
   private readonly axis = new THREE.Vector3();
@@ -21,10 +17,7 @@ export class BallView {
     this.object.add(this.shell);
   }
 
-  /**
-   * @param dt seconds since the last frame, for the rolling
-   * @param blend how far to draw it between its previous step and its latest, 0 to 1
-   */
+  /** @param blend how far to draw it between its previous step and its latest, 0 to 1 */
   update(ball: Ball, dt: number, blend = 1): void {
     this.object.position.set(
       ball.previousX + (ball.x - ball.previousX) * blend,
@@ -47,7 +40,6 @@ const BAND_CHARGED = new THREE.Color(2.4, 1.25, 0.3);
 const BAND_ANCHORED = new THREE.Color(1.5, 1.7, 2.0);
 const BAND_STAGGERED = new THREE.Color(1.6, 0.08, 0.12);
 
-/** The Weight: a dark metal ball wrapped in three lit bands that show it rolling. */
 export class PlayerView extends BallView {
   private readonly bandMaterial = new THREE.MeshBasicMaterial({ color: BAND_REST.clone() });
 
@@ -69,10 +61,7 @@ export class PlayerView extends BallView {
     }
   }
 
-  /**
-   * Shows what the ball is doing: bands heat up as a stomp charges, whiten
-   * while anchored and go dark red while a ram has knocked it loose.
-   */
+  /** Bands heat up as a stomp charges, whiten while anchored, go red while staggered. */
   show(charge: number, anchored: boolean, staggered: boolean): void {
     const color = this.bandMaterial.color;
     color.copy(anchored ? BAND_ANCHORED : BAND_REST).lerp(BAND_CHARGED, charge);
@@ -90,7 +79,7 @@ const EDGE_DYING = new THREE.Color(2.6, 0.1, 0.1);
 
 type Shape = 'icosahedron' | 'octahedron' | 'dodecahedron';
 
-/** How each kind looks. They differ in outline as well as colour, so they can be told apart at a glance. */
+// They differ in outline as well as colour, so they can be told apart at a glance.
 const LOOKS: Record<EnemyKind, { calm: THREE.Color; body: number; shape: Shape; rings: number }> = {
   roller: {
     calm: new THREE.Color(1.3, 0.16, 0.42),
@@ -121,25 +110,21 @@ function buildShape(shape: Shape, radius: number): THREE.BufferGeometry {
 }
 
 export interface EnemyLook {
-  /** How close it is to losing a plate: 0 at rest, 1 at its limit. */
+  /** 0 at rest, 1 at its limit. */
   strain: number;
-  /** Share of its plates it still has, 1 to 0. */
+  /** Share of its plates left. */
   health: number;
-  /** True while it is winding up a ram. */
   warning: boolean;
-  /** True while it could be hit but cannot dodge. */
+  /** It could be hit but cannot dodge. */
   exposed: boolean;
-  /** True for a moment after it has lost a plate. */
   hit: boolean;
   /** Seconds, for flashing. */
   time: number;
 }
 
 /**
- * An enemy: a dark faceted lump with lit edges. The edges carry everything
- * the player needs to read: its kind by colour, a white flash before a ram,
- * amber while it is exposed, red as its plates go, and a flare as the floor
- * loads it.
+ * The lit edges carry what the player needs to read: kind by colour, a white flash before
+ * a ram, amber while exposed, red as plates go, and a flare as the floor loads it.
  */
 export class EnemyView extends BallView {
   private readonly edgeMaterial: THREE.LineBasicMaterial;

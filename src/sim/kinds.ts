@@ -1,10 +1,7 @@
 import type { EnemyKind, EnemyTuning } from './enemy';
 import { HOP, type HopTuning } from './hopper';
 
-/**
- * The basic enemy. It winds up from outside the reach of a stomp, so standing
- * still and stomping does not stop the ram: the player has to deal with it.
- */
+// Winds up from outside a stomp's reach, so standing still and stomping does not stop it.
 export const ROLLER: EnemyTuning = {
   radius: 0.45,
   mass: 36,
@@ -31,7 +28,6 @@ export const ROLLER: EnemyTuning = {
   stagger: 0.9,
 };
 
-/** Small and light. Its hits are weak; its trick is jumping over waves. */
 export const HOPPER: EnemyTuning = {
   radius: 0.4,
   mass: 15,
@@ -50,10 +46,6 @@ export const HOPPER: EnemyTuning = {
   stagger: 0.7,
 };
 
-/**
- * Big, slow and armoured. It takes two hard hits, and its ram throws the
- * player much further than a Roller's.
- */
 export const BRUTE: EnemyTuning = {
   radius: 0.65,
   mass: 55,
@@ -75,12 +67,8 @@ export const BRUTE: EnemyTuning = {
   stagger: 1,
 };
 
-/**
- * The first boss: many-plated, and a ram from it is as good as a fall. It
- * gives a long warning. It is only moderately bigger and heavier than a
- * Brute on purpose: a very large or heavy ball averages out the waves
- * passing under it, and then a stomp reads no stronger than its own rolling.
- */
+// Only moderately bigger than a Brute on purpose: a very large or heavy ball averages out
+// the waves under it, and a stomp then reads no stronger than its own rolling.
 export const WARDEN: EnemyTuning = {
   radius: 0.85,
   mass: 60,
@@ -101,10 +89,7 @@ export const WARDEN: EnemyTuning = {
   stagger: 1.1,
 };
 
-/**
- * The final boss. It rams like the Warden and also jumps waves like a
- * Hopper, so most stomps are wasted unless they catch it just after landing.
- */
+// Rams like the Warden and jumps waves like a Hopper.
 export const TYRANT: EnemyTuning = {
   radius: 0.95,
   mass: 65,
@@ -124,7 +109,6 @@ export const TYRANT: EnemyTuning = {
   stagger: 1.2,
 };
 
-/** The Tyrant's hop: lower and slower to start than a Hopper's, because of its weight. */
 export const TYRANT_HOP: HopTuning = {
   speed: 4.2,
   senseRadius: 2.8,
@@ -144,7 +128,6 @@ export const TUNING: Record<EnemyKind, EnemyTuning> = {
   tyrant: TYRANT,
 };
 
-/** How each kind hops, for the kinds that do. */
 export const HOPS: Partial<Record<EnemyKind, HopTuning>> = {
   hopper: HOP,
   tyrant: TYRANT_HOP,

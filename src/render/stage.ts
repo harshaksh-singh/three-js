@@ -7,7 +7,6 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 
 const BACKGROUND = 0x01020a;
 
-/** Owns the renderer, camera and post-processing chain. */
 export class Stage {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
@@ -66,10 +65,7 @@ export class Stage {
     window.addEventListener('resize', () => this.resize());
   }
 
-  /**
-   * Renders at a share of full resolution. The picture is stretched back to
-   * fill the window, so lowering this trades sharpness for speed.
-   */
+  /** Renders at a share of full resolution, trading sharpness for speed. */
   setScale(scale: number): void {
     if (scale === this.scale) return;
     this.scale = scale;
@@ -90,10 +86,7 @@ export class Stage {
     this.composer.setSize(width, height);
   }
 
-  /**
-   * Eases the camera after a point on the arena. It only follows part of the
-   * way, so the whole membrane stays in view while the action stays centred.
-   */
+  /** Follows only part of the way, so the whole membrane stays in view. */
   follow(x: number, z: number, dt: number): void {
     const ease = 1 - Math.exp(-dt * 2.5);
     const dx = (x * 0.4 - this.controls.target.x) * ease;
@@ -104,7 +97,7 @@ export class Stage {
     this.camera.position.z += dz;
   }
 
-  /** The direction the camera looks along the ground, as a unit vector in the XZ plane. */
+  /** Unit vector along the ground in the direction the camera looks. */
   heading(out: { x: number; z: number }): void {
     const x = this.controls.target.x - this.camera.position.x;
     const z = this.controls.target.z - this.camera.position.z;

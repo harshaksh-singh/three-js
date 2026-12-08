@@ -6,92 +6,59 @@ import type { Player } from './player';
 
 export type EnemyKind = 'roller' | 'hopper' | 'brute' | 'warden' | 'tyrant';
 
-/** What an enemy is doing. Views use it to show a ram coming. */
 export type EnemyState = 'chase' | 'windup' | 'dash' | 'recover';
 
 export interface EnemyTuning {
   radius: number;
   mass: number;
-  /** Bounciness against other balls, 0 to 1. */
   restitution: number;
-  /** Speed it tries to hold while chasing, m/s. */
+  /** m/s */
   speed: number;
-  /**
-   * Strongest push it can give itself, m/s^2. Kept weak: on a steep slope
-   * gravity wins and the enemy slides downhill whatever it wants.
-   */
+  /** m/s^2. Weak on purpose, so a steep slope overpowers it. */
   accel: number;
-  /** Seconds to close most of the gap between current and wanted velocity. */
   response: number;
-  /**
-   * How hard the floor may hit it, in multiples of its own weight, before a
-   * plate breaks. Resting is 1.
-   */
+  /** Multiples of its own weight. Resting is 1. */
   breakingLoad: number;
-  /** How many hard hits it takes. Ordinary enemies have one; bosses have many. */
   plates: number;
-  /** Seconds after losing a plate during which it cannot lose another. */
+  /** Seconds of immunity after losing a plate. */
   guard: number;
-  /** Distance to the player at which it starts a ram, metres. */
+  /** Metres from the player. */
   ramRange: number;
-  /** Seconds it holds still before launching. This is the player's warning. */
+  /** Seconds. This is the player's warning. */
   ramWindup: number;
-  /** Speed of the ram, m/s. */
+  /** m/s */
   ramSpeed: number;
-  /** Seconds the ram lasts before the enemy gives up on it. */
+  /** Seconds. */
   ramTime: number;
-  /** Seconds it coasts afterwards, unable to steer. */
+  /** Seconds it cannot steer afterwards. */
   ramRecover: number;
-  /** Seconds the player loses grip for when a ram connects. */
+  /** Seconds the player loses grip on a hit. */
   stagger: number;
 }
 
-/** A moment in an enemy's behaviour worth reporting. The simulation turns these into events. */
 export type EnemyCue = 'windup' | 'dash' | 'hop' | 'crack';
 
-/** What an enemy can see of the world when it decides what to do. */
 export interface EnemyContext {
   player: Player;
   membrane: Membrane;
-  /** Scratch space for reading the surface. */
   sample: SurfaceSample;
-  /**
-   * True while a shockwave the player made is still crossing the arena.
-   * Enemies can only be broken while this is set.
-   */
+  /** A shockwave from the player is still live. Enemies only break while it is. */
   waveLive: boolean;
 }
 
-/**
- * Height above the floor enemies are dropped in from, metres. Kept low: a
- * heavy ball landing from high up makes a wave that breaks its neighbours.
- */
+// Metres. Kept low: a heavy ball landing from high up makes a wave that breaks its neighbours.
 export const DROP_HEIGHT = 0.6;
-/** Share of each new reading blended into the load, so one noisy step cannot break anything. */
+// Smooths the load so one noisy step cannot break anything.
 const LOAD_SMOOTHING = 0.5;
-/** Steps after dropping in during which an enemy cannot break or attack. Covers its landing. */
+// Covers an enemy's own landing.
 const ARMING_STEPS = Math.round(1.5 * SIM_HZ);
-/** Extra reach, beyond touching, at which a ram counts as having hit. */
 const HIT_MARGIN = 0.15;
-/**
- * Steps after a ram ends during which the enemy is still braced. A ram means
- * tearing across the player's dent and bouncing off the player, both of which
- * load it far past its limit; without this every ram would be suicide.
- */
+// A ram loads the enemy far past its own limit. Without this every ram would be suicide.
 const BRACED_STEPS = Math.round(0.35 * SIM_HZ);
-/**
- * How far an enemy must rise after leaving the floor for it to count as a
- * flight, in metres. Leaving the floor is not enough: the trough of a wave
- * drops the floor from under an enemy, which then only falls until the floor
- * comes back up into it.
- */
+// Metres. A wave's trough also drops the floor from under an enemy, so only a real rise
+// counts as a flight.
 const FLIGHT_RISE = 0.12;
-/**
- * Returns a tougher version of an enemy for later rounds: quicker to close
- * in, quicker to ram, and a little harder to break.
- *
- * @param threat 0 leaves the tuning untouched; 1 is the hardest the campaign gets
- */
+/** Tougher tuning for later rounds. A threat of 0 returns the tuning untouched. */
 export function hardened(tuning: EnemyTuning, threat: number): EnemyTuning {
   if (threat <= 0) return tuning;
   return {
@@ -105,24 +72,14 @@ export function hardened(tuning: EnemyTuning, threat: number): EnemyTuning {
   };
 }
 
-/**
- * Behaviour every enemy shares: chase the player, ram when close, and break
- * when the floor hits too hard.
- *
- * Enemies only steer while the surface is under them, so dents pull them in
- * and waves toss them about. A ram is a single kick; after it the enemy is a
- * loose ball until it recovers.
- */
+/** Chases the player, rams when close, and loses a plate when the floor hits too hard. */
 export class Enemy {
   readonly ball: Ball;
-  /** How hard the floor is pushing on it, in multiples of its weight, smoothed over a few steps. */
+  /** Push from the floor in multiples of its weight, smoothed. */
   load = 1;
-  /** Hard hits it can still take. */
   plates: number;
-  /** Set once its last plate has gone. The simulation removes it at the end of the step. */
   broken = false;
   state: EnemyState = 'chase';
-  /** What it has done this step that is worth reporting. The simulation empties this. */
   readonly cues: EnemyCue[] = [];
 
   protected age = 0;
@@ -155,17 +112,14 @@ export class Enemy {
     });
   }
 
-  /** True once it has landed and settled enough to fight and to break. */
   get armed(): boolean {
     return this.age > ARMING_STEPS;
   }
 
-  /** True for a moment after it has lost a plate, while it cannot lose another. */
   get guarded(): boolean {
     return this.guard > 0;
   }
 
-  /** Call once per step, before contacts are worked out. */
   update(context: EnemyContext): void {
     this.age++;
     this.waveLive = context.waveLive;
@@ -220,16 +174,10 @@ export class Enemy {
     }
   }
 
-  /**
-   * Reads the push of the floor and loses a plate if it is too much. The
-   * reading is the real contact force, so anything that makes the surface hit
-   * harder counts: a closer stomp, a bigger one, or two waves meeting
-   * underneath. Call after contacts are worked out.
-   */
+  /** Reads the contact force and loses a plate if it is over the limit. */
   feel(): void {
     const ball = this.ball;
 
-    // Follow it while it is off the floor, to tell a flight from a drop.
     if (!ball.grounded) {
       if (!this.wasOffFloor) {
         this.liftOffHeight = ball.y;
@@ -237,8 +185,7 @@ export class Enemy {
       }
       this.flightPeak = Math.max(this.flightPeak, ball.y);
     }
-    // A touchdown has to be caught here, on the very step contact resumes,
-    // so that a kind which absorbs its own landings can do so in time.
+    // Caught on the step contact resumes, so a Hopper can absorb its own landing in time.
     const flew = this.flightPeak - this.liftOffHeight > FLIGHT_RISE;
     if (ball.grounded && this.wasOffFloor && flew) this.landed();
     this.wasOffFloor = !ball.grounded;
@@ -259,22 +206,16 @@ export class Enemy {
     }
   }
 
-  /** Called on the step it comes back down onto the floor after a flight. */
   protected landed(): void {}
 
-  /** Makes the floor's push not count for this long. For kinds that absorb their own landings. */
   protected cushionFor(seconds: number): void {
     this.cushion = Math.max(this.cushion, Math.round(seconds * SIM_HZ));
   }
 
   /**
-   * Whether a hard enough hit from the floor would cost it a plate right now.
-   *
-   * Only while one of the player's shockwaves is crossing the arena. The
-   * floor jolts enemies for plenty of other reasons (their own rams, the rim,
-   * each other, the player's dent rolling past) and if those counted, things
-   * would break for no reason anyone could see. Also not while it is ramming
-   * or has only just finished, and not straight after losing a plate.
+   * Only the player's shockwaves count. The floor jolts enemies for other reasons too
+   * (their own rams, the rim, each other) and when those counted, things broke for no
+   * visible cause.
    */
   protected canBreak(): boolean {
     return (
@@ -282,7 +223,6 @@ export class Enemy {
     );
   }
 
-  /** Pushes towards a wanted velocity, as hard as its grip allows. */
   protected drive(wantX: number, wantZ: number): void {
     const ball = this.ball;
     let ax = (wantX - ball.vx) / this.tuning.response;

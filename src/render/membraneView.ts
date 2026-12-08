@@ -5,15 +5,14 @@ import type { Membrane } from '../sim/membrane';
 import fragmentShader from './shaders/membrane.frag.glsl?raw';
 import vertexShader from './shaders/membrane.vert.glsl?raw';
 
-/** How far from an edge, in cells, the stored distance keeps counting. */
+// Cells from an edge that the stored distance keeps counting.
 const EDGE_REACH = 3;
 /** Most shadows drawn at once. Must match the array size in the fragment shader. */
 const MAX_BLOBS = 16;
 
 /**
- * Draws a membrane. The mesh has exactly one vertex per solver node and reads
- * its height from a texture that is refilled from the solver every frame, so
- * the picture and the physics cannot drift apart.
+ * The mesh has one vertex per solver node and reads its height from a texture refilled
+ * from the solver every frame, so the picture and the physics cannot drift apart.
  */
 export class MembraneView {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -72,11 +71,7 @@ export class MembraneView {
     this.sync(0);
   }
 
-  /**
-   * Copies the solver state to the GPU. Call once per rendered frame.
-   *
-   * @param blend how far to draw the surface between its previous step and its latest, 0 to 1
-   */
+  /** @param blend how far to draw the surface between its previous step and its latest, 0 to 1 */
   sync(time: number, blend = 1): void {
     const { height, previousHeight, velocity } = this.membrane;
     const data = this.fieldData;
@@ -89,7 +84,7 @@ export class MembraneView {
     this.mesh.material.uniforms.uTime.value = time;
   }
 
-  /** Re-reads which nodes are membrane, gel or pinned. Call after the layout changes. */
+  /** Call after the layout changes. */
   refreshRegions(): void {
     const { size, cells, materials } = this.membrane;
     const data = this.regionData;
@@ -100,7 +95,6 @@ export class MembraneView {
     this.regionTexture.needsUpdate = true;
   }
 
-  /** Shows the aiming ring on the surface. `charge` runs from 0 to 1. */
   showReticle(x: number, z: number, radius: number, charge: number): void {
     this.mesh.material.uniforms.uReticle.value.set(x, z, radius, charge);
   }
@@ -109,17 +103,11 @@ export class MembraneView {
     this.mesh.material.uniforms.uReticle.value.set(0, 0, 0, 0);
   }
 
-  /** Forgets last frame's shadows. Call before adding this frame's. */
   clearShadows(): void {
     this.mesh.material.uniforms.uBlobCount.value = 0;
   }
 
-  /**
-   * Draws a soft shadow under something. It widens and fades as the thing
-   * rises, which is the main cue for how high a ball is.
-   *
-   * @param height distance between the thing and the surface below it
-   */
+  /** A soft shadow that widens and fades with height: the main cue for how high a ball is. */
   addShadow(x: number, z: number, radius: number, height: number): void {
     const uniforms = this.mesh.material.uniforms;
     const count = uniforms.uBlobCount.value as number;
@@ -127,19 +115,11 @@ export class MembraneView {
     this.blobs[count].set(x, z, radius, Math.max(height, 0));
     uniforms.uBlobCount.value = count + 1;
   }
-
-  dispose(): void {
-    this.mesh.geometry.dispose();
-    this.mesh.material.dispose();
-    this.fieldTexture.dispose();
-    this.regionTexture.dispose();
-  }
 }
 
 /**
- * For every node, measures how far it is from the edge of a region: positive
- * inside, negative outside, in cells, cut off at `EDGE_REACH`. The result is
- * packed into one byte per node (128 is the edge) in the given colour channel.
+ * Distance from each node to the edge of a region, in cells: positive inside, negative
+ * outside, cut off at `EDGE_REACH`. Packed into one byte per node, 128 being the edge.
  */
 function writeEdgeDistance(
   size: number,
@@ -156,7 +136,6 @@ function writeEdgeDistance(
       const own = member[z * size + x];
       let nearest = EDGE_REACH + 0.5;
 
-      // Look for the closest node on the other side of the edge.
       for (let dz = -EDGE_REACH; dz <= EDGE_REACH; dz++) {
         const nz = z + dz;
         if (nz < 0 || nz >= size) continue;
@@ -197,7 +176,6 @@ function writeEdgeDistance(
   }
 }
 
-/** A flat grid in the XZ plane, centred on the origin, with one vertex per node. */
 function buildGrid(size: number, spacing: number): THREE.BufferGeometry {
   const positions = new Float32Array(size * size * 3);
   const uvs = new Float32Array(size * size * 2);

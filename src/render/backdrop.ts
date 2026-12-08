@@ -1,10 +1,6 @@
 import * as THREE from 'three';
 import type { Arc } from '../sim/layout';
 
-/**
- * Everything around the arena that is only there to be looked at: stars, a
- * dim glow far below the membrane and the frame that holds its rim.
- */
 export function createBackdrop(rimRadius: number, gaps: readonly Arc[] = []): THREE.Group {
   const group = new THREE.Group();
   group.add(createStars(1400, 260));
@@ -76,11 +72,7 @@ function createAbyssGlow(radius: number): THREE.Mesh {
   return mesh;
 }
 
-/**
- * The frame the membrane is stretched over, with a lit strip along its top.
- * It is built only where the rim is clamped, so a gap in the rim shows as a
- * gap in the frame.
- */
+/** Built only where the rim is clamped, so a gap in the rim shows as a gap in the frame. */
 function createRimFrame(radius: number, gaps: readonly Arc[]): THREE.Group {
   const frame = new THREE.Group();
   const hullMaterial = new THREE.MeshBasicMaterial({ color: 0x0a0e18 });
@@ -123,7 +115,6 @@ function createRimFrame(radius: number, gaps: readonly Arc[]): THREE.Group {
     }
   }
 
-  // Struts running down into the dark, so the arena reads as a built thing.
   const strutGeometry = new THREE.CylinderGeometry(0.12, 0.3, 46, 6);
   const strutMaterial = new THREE.MeshBasicMaterial({ color: 0x070a12 });
   for (const span of spans) {

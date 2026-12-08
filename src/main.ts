@@ -36,11 +36,8 @@ const DIFFICULTY_KEYS: Record<string, Difficulty> = {
 };
 
 /**
- * Roughly how far a stomp will break a standard enemy, in metres, for the
- * ring drawn on the floor while charging. It is a guide fitted to measured
- * results, not something the simulation uses: a full stomp reaches about
- * four and a half metres, half a charge about two, and tougher enemies in
- * later rounds bring it in.
+ * Roughly how far a stomp breaks a standard enemy, in metres, for the ring drawn while
+ * charging. A guide fitted to measurements, not something the simulation uses.
  */
 function stompReach(charge: number, threat: number): number {
   return 4.6 * Math.pow(charge, 1.2) * (1 - 0.25 * Math.min(threat, 1));
@@ -90,9 +87,8 @@ async function start(): Promise<void> {
     stepMs,
   }));
 
-  // The first time a kind of object is drawn, the graphics card has to build
-  // its shader, which freezes the picture for a moment. Do that for every
-  // kind of enemy now, behind the start screen, and not in the middle of a fight.
+  // The first draw of each kind of object stalls while its shader is built. Do that for every
+  // enemy now, behind the start screen, and not mid-fight.
   const rehearsal = (Object.keys(TUNING) as EnemyKind[]).map(
     (kind) => new EnemyView(kind, TUNING[kind].radius),
   );
@@ -132,7 +128,6 @@ async function start(): Promise<void> {
     switch (event.code) {
       case 'Enter':
       case 'NumpadEnter':
-        // Starts the first game, or a fresh one once this one is over.
         if (director.phase === 'ready') {
           director.start();
         } else if (director.over) {
@@ -181,7 +176,6 @@ async function start(): Promise<void> {
     event.preventDefault();
   });
 
-  /** A ball's position blended between its previous step and its latest. */
   const blended = { x: 0, y: 0, z: 0 };
   function blend(ball: Ball, by: number): void {
     blended.x = ball.previousX + (ball.x - ball.previousX) * by;
@@ -199,7 +193,6 @@ async function start(): Promise<void> {
     const startedAt = performance.now();
     frameCount++;
 
-    // Keep the frame rate up by giving ground on resolution, if the machine needs it.
     meter.add(frameMs);
     if (governor.observe(frameMs)) stage.setScale(governor.scale);
 
@@ -214,12 +207,9 @@ async function start(): Promise<void> {
       const cost = (performance.now() - before) / steps;
       stepMs += (cost - stepMs) * 0.05;
     }
-    // The simulation moves in fixed steps that do not line up with frames.
-    // Everything is drawn part-way between its last two steps, so motion is
-    // even whatever the display's refresh rate.
+    // Steps do not line up with frames, so everything is drawn part-way between its last two.
     const between = stepper.alpha;
 
-    // Sound: one effect per thing that happened, placed left or right by where it was.
     for (const event of sim.drainEvents()) {
       audio.playEvent(event, panFor(event.x, event.z, heading, THE_DRUM.radius));
     }
@@ -229,7 +219,7 @@ async function start(): Promise<void> {
     lastPhase = director.phase;
     audio.setMood(moodFor(director.phase, bossRound));
     audio.setCharge(sim.player.charge);
-    // The rumble changes slowly; working out the floor's energy every frame would be wasted.
+    // The rumble changes slowly; no need to total the floor's energy every frame.
     if (frameCount % 4 === 0) audio.setRumble(sim.membrane.energy().total);
 
     const ball = sim.player.ball;
@@ -282,7 +272,6 @@ async function start(): Promise<void> {
     }
     bursts.update(shown);
 
-    // While a stomp charges, a ring on the floor shows about how far it will reach.
     if (inPlay && sim.player.charge > 0) {
       const reach = stompReach(sim.player.charge, director.threat);
       view.showReticle(playerX, playerZ, Math.max(reach, ball.radius), sim.player.charge);
@@ -293,7 +282,7 @@ async function start(): Promise<void> {
     view.sync(now / 1000, between);
     hud.update(sim, director, elapsed);
 
-    // The inspector is a debugging tool; none of its work is done while it is closed.
+    // None of the inspector's work is done while it is closed.
     if (inspector.visible) {
       const over = pointer.inside && picker.pick(pointer.x, pointer.y, hit);
       if (over) sim.membrane.sample(hit.x, hit.z, probe);

@@ -185,8 +185,8 @@ wave into the membrane directly.
 
 ### Enemies
 
-`Enemy` holds what every enemy shares. `Roller` is that and nothing more; `Hopper` adds the
-jump. The five kinds are those two classes with different numbers, listed in `sim/kinds.ts`.
+`Enemy` holds what every enemy shares, and `Hopper` adds the jump. The five kinds are those
+two classes with different numbers, listed in `sim/kinds.ts`.
 
 | State   | What it does                                                        |
 | ------- | ------------------------------------------------------------------- |

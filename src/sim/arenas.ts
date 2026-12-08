@@ -3,11 +3,9 @@ import type { DrumOptions } from './layout';
 const QUARTER = Math.PI / 2;
 
 /**
- * The Drum: a round membrane with one patch of gel, clamped along most of its
- * rim. The clamped stretches reflect waves and act as a kerb: a ball has to
- * climb out of its own dent to get over them, so a weak knock is turned back.
- * The four gaps between them have no rim at all, and nothing stops a ball
- * going over there.
+ * The Drum. Clamped stretches of rim reflect waves and act as a kerb: a ball has to climb
+ * out of its own dent to cross one, so a weak knock is turned back. The four gaps have no
+ * rim, and nothing stops a ball going over there.
  */
 export const THE_DRUM: DrumOptions = {
   size: 96,

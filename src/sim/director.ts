@@ -17,11 +17,7 @@ export type Phase = 'ready' | 'intro' | 'fight' | 'cleared' | 'won' | 'lost';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
-/**
- * What each difficulty changes. Threat is how much faster and tougher
- * enemies are than standard: it starts at `base` in round one and has grown
- * by `growth` by the last round.
- */
+/** Threat is how much tougher enemies are: `base` in round one, plus `growth` by the last. */
 export const DIFFICULTY: Record<Difficulty, { lives: number; base: number; growth: number }> = {
   easy: { lives: 5, base: 0, growth: 0.5 },
   normal: { lives: 3, base: 0.15, growth: 0.85 },
@@ -30,15 +26,15 @@ export const DIFFICULTY: Record<Difficulty, { lives: number; base: number; growt
 
 export const RULES = {
   lives: 3,
-  /** Seconds between a round being announced and its first enemy. */
+  /** Seconds. */
   introTime: 2.5,
-  /** Seconds of quiet after a round is cleared. */
+  /** Seconds. */
   clearedTime: 3,
-  /** Most enemies alive at once. Later arrivals wait their turn. */
+  /** Later arrivals wait. */
   mostAlive: 12,
-  /** Distance from the centre at which enemies drop in, metres. */
+  /** Metres from the centre. */
   spawnRing: 9.5,
-  /** Enemies never drop in closer to the player than this, metres. */
+  /** Metres from the player. */
   spawnClearance: 5,
 };
 
@@ -46,19 +42,13 @@ export const RULES = {
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 interface Pending {
-  /** Step of the round on which this enemy is due. */
   due: number;
   kind: EnemyKind;
 }
 
-/**
- * Runs the rounds: decides when enemies arrive, notices when a round is
- * cleared, counts lives and calls the game won or lost. It only watches and
- * spawns; it never touches the physics.
- */
+/** Runs rounds and lives. It only watches and spawns; it never touches the physics. */
 export class Director {
   phase: Phase = 'ready';
-  /** Index of the current round. */
   round = 0;
   lives = RULES.lives;
   /** Takes effect the next time a game is started. */
@@ -73,34 +63,28 @@ export class Director {
     if (rounds.length === 0) throw new Error('a game needs at least one round');
   }
 
-  /** Enemies of the current round that have not dropped in yet. */
   get waiting(): number {
     return this.queue.length;
   }
 
-  /** Lives a game starts with at the current difficulty. */
   get startingLives(): number {
     return DIFFICULTY[this.difficulty].lives;
   }
 
-  /** How much tougher than standard this round's enemies are. */
   get threat(): number {
     const { base, growth } = DIFFICULTY[this.difficulty];
     const progress = this.rounds.length > 1 ? this.round / (this.rounds.length - 1) : 0;
     return base + growth * progress;
   }
 
-  /** The boss on the arena, if there is one. */
   boss(sim: Simulation): Enemy | null {
     return sim.enemies.find((enemy) => isBoss(enemy.kind)) ?? null;
   }
 
-  /** True while the outcome is settled and nothing more will happen. */
   get over(): boolean {
     return this.phase === 'won' || this.phase === 'lost';
   }
 
-  /** Begins a new game from the first round. */
   start(): void {
     this.round = 0;
     this.lives = this.startingLives;
@@ -108,7 +92,6 @@ export class Director {
     this.beginIntro();
   }
 
-  /** Back to the state before anything was started. */
   reset(): void {
     this.phase = 'ready';
     this.round = 0;
@@ -117,7 +100,6 @@ export class Director {
     this.spawned = 0;
   }
 
-  /** Call once per simulation step, before anything else moves. */
   update(sim: Simulation): void {
     switch (this.phase) {
       case 'intro':
@@ -151,11 +133,7 @@ export class Director {
     }
   }
 
-  /**
-   * Called when the player has gone over the edge.
-   *
-   * @returns true if the player has a life left and should be put back
-   */
+  /** Returns true if the player has a life left and should be put back. */
   playerFell(): boolean {
     if (this.phase === 'ready' || this.phase === 'won') return true;
     if (this.phase === 'lost') return false;

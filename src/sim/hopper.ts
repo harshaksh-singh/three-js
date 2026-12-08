@@ -2,31 +2,20 @@ import { SIM_DT, SIM_HZ } from './constants';
 import { Enemy, type EnemyContext } from './enemy';
 
 export interface HopTuning {
-  /** Upward speed of a hop, m/s. Enough air time for one wave to pass underneath. */
+  /** m/s. Enough air time for one wave to pass underneath. */
   speed: number;
-  /** How far out it feels the floor for an approaching wave, metres. */
+  /** Metres. */
   senseRadius: number;
-  /** Points around itself at which it feels the floor. */
   sensePoints: number;
   /** Surface speed that sets off a hop, m/s. */
   trigger: number;
-  /** Radius of the patch of floor it pushes off from, metres. */
+  /** Metres. */
   footprint: number;
-  /**
-   * Steps over which it pushes off. A light Hopper can kick off in one; a
-   * heavy one has to spread the push out or it would punch through the floor.
-   */
+  /** A heavy one has to spread the push out or it would punch through the floor. */
   pushSteps: number;
-  /**
-   * Seconds after coming down from a hop during which the landing does not
-   * count against it. Its legs take the shock; without this its own hop
-   * would break it.
-   */
+  /** Seconds its own landing does not count. Without this its hop would break it. */
   settle: number;
-  /**
-   * Seconds after a landing before it can hop again. This is its weakness:
-   * a second wave arriving inside this window finds it on the floor.
-   */
+  /** Seconds before it can hop again. A second wave inside this window gets it. */
   cooldown: number;
 }
 
@@ -44,15 +33,10 @@ export const HOP: HopTuning = {
   cooldown: 1.2,
 };
 
-/**
- * An enemy that reads the floor. It feels the surface around itself and hops
- * the moment something fast is coming, so a single wave passes underneath it.
- * It cannot hop again straight away, which is when a second wave gets it.
- */
+/** Hops over a wave it feels coming, then cannot hop again for a moment. */
 export class Hopper extends Enemy {
   /** How it hops. Set straight after construction for anything but an ordinary Hopper. */
   hop: HopTuning = HOP;
-  /** True from take-off until it touches down again. */
   airborne = false;
 
   private cooldown = 0;
@@ -75,7 +59,7 @@ export class Hopper extends Enemy {
     super.update(context);
   }
 
-  /** How ready it is to hop again: 0 just after landing, 1 when it can. */
+  /** 0 just after landing, 1 when it can hop again. */
   get readiness(): number {
     return 1 - this.cooldown / Math.round(this.hop.cooldown * SIM_HZ);
   }
@@ -92,7 +76,6 @@ export class Hopper extends Enemy {
     }
   }
 
-  /** Feels the floor on a ring around itself for anything moving fast. */
   private waveComing({ membrane, sample }: EnemyContext): boolean {
     const { x, z } = this.ball;
     const { sensePoints, senseRadius, trigger } = this.hop;
@@ -104,7 +87,6 @@ export class Hopper extends Enemy {
     return false;
   }
 
-  /** One step of pushing off: up for the Hopper, down just as hard for the floor. */
   private pushOff({ membrane }: EnemyContext): void {
     const ball = this.ball;
     const force = (ball.mass * this.hop.speed) / (this.hop.pushSteps * SIM_DT);

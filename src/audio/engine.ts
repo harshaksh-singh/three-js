@@ -2,16 +2,16 @@ import type { SimEvent } from '../sim/events';
 import type { GameCue } from './cues';
 import { midiToHz, notesAt, stepSeconds, type Mood, type Note, type Voice } from './score';
 
-/** How far ahead of the clock notes are scheduled, in seconds. */
+// Seconds of notes scheduled ahead of the audio clock.
 const LOOKAHEAD = 0.14;
-/** How often the scheduler wakes up, in milliseconds. */
+// Milliseconds between scheduler runs.
 const TICK_MS = 25;
-/** The same sound will not start twice within this many seconds. Stops a crowd from clipping. */
+// Seconds within which the same sound will not start twice. Stops a crowd from clipping.
 const REPEAT_GAP = 0.045;
 
 const MUTE_KEY = 'taut.muted';
 
-/** How loud each music layer is in each mood. Changing mood fades between these. */
+// Loudness of each music layer per mood. Changing mood fades between these.
 const LAYERS: Record<Mood, Record<Voice, number>> = {
   menu: { pad: 0.5, arp: 0.2, bass: 0, kick: 0, hat: 0, snare: 0 },
   fight: { pad: 0.36, arp: 0.2, bass: 0.36, kick: 0.6, hat: 0.2, snare: 0.3 },
@@ -19,7 +19,7 @@ const LAYERS: Record<Mood, Record<Voice, number>> = {
   over: { pad: 0.42, arp: 0, bass: 0, kick: 0, hat: 0, snare: 0 },
 };
 
-/** Size of each enemy kind's sounds relative to a Roller's. Bigger means lower and longer. */
+// Relative to a Roller. Bigger enemies sound lower and longer.
 const HEFT: Record<string, number> = {
   roller: 1,
   hopper: 0.75,
@@ -30,14 +30,14 @@ const HEFT: Record<string, number> = {
 
 interface ToneOptions {
   type: OscillatorType;
-  /** Start and end pitch in Hz. The pitch slides between them. */
+  /** Hz. The pitch slides from one to the other. */
   from: number;
   to?: number;
   seconds: number;
   gain: number;
   attack?: number;
   pan?: number;
-  /** Seconds from now at which it starts. */
+  /** Seconds from now. */
   delay?: number;
 }
 
@@ -45,7 +45,7 @@ interface NoiseOptions {
   seconds: number;
   gain: number;
   filter: BiquadFilterType;
-  /** Start and end filter frequency in Hz. */
+  /** Filter frequency in Hz. */
   from: number;
   to?: number;
   q?: number;
@@ -55,28 +55,18 @@ interface NoiseOptions {
 }
 
 export interface AudioSnapshot {
-  /** True once the browser has let sound start. */
   running: boolean;
   muted: boolean;
   mood: Mood;
-  /** How many times each sound has been played. */
   played: Record<string, number>;
-  /** Music steps scheduled so far. */
   steps: number;
-  /**
-   * Loudest point of the signal leaving the engine in the last moment, where
-   * 1 is the most a speaker can take. 0 means silence.
-   */
+  /** Loudest recent point of the output. 1 is the most a speaker can take. */
   peak: number;
 }
 
 /**
- * All of the game's sound, synthesised with the Web Audio API. There are no
- * audio files: effects are built from oscillators and filtered noise, and the
- * music is read from `score.ts` and played on a handful of simple voices.
- *
- * Browsers only allow sound after the player has pressed or clicked
- * something, so nothing exists until `unlock()` is called from such an event.
+ * All of the game's sound, synthesised with the Web Audio API: no audio files. Browsers
+ * only allow sound after a key press or click, so nothing exists until `unlock()` is called.
  */
 export class AudioEngine {
   muted = false;
@@ -100,7 +90,6 @@ export class AudioEngine {
   private mood: Mood = 'menu';
   private step = 0;
   private nextStepAt = 0;
-  private timer: number | null = null;
   private paused = false;
 
   private readonly lastPlayed = new Map<string, number>();
@@ -114,7 +103,7 @@ export class AudioEngine {
     }
   }
 
-  /** Starts sound. Must be called from a key press or click; safe to call again. */
+  /** Must be called from a key press or click. Safe to call again. */
   unlock(): void {
     if (!this.context) this.build();
     if (this.context!.state === 'suspended') void this.context!.resume();
@@ -143,7 +132,6 @@ export class AudioEngine {
     }
   }
 
-  /** Changes the music. The layers fade over about a second. */
   setMood(mood: Mood): void {
     if (mood === this.mood) return;
     this.mood = mood;
@@ -153,7 +141,6 @@ export class AudioEngine {
     }
   }
 
-  /** Quietens the music while the game is paused. */
   setPaused(paused: boolean): void {
     this.paused = paused;
     if (!this.context) return;
@@ -166,11 +153,7 @@ export class AudioEngine {
     }
   }
 
-  /**
-   * The rising hum while a stomp charges.
-   *
-   * @param charge 0 to 1; 0 silences it
-   */
+  /** The rising hum while a stomp charges. 0 silences it. */
   setCharge(charge: number): void {
     if (!this.context || !this.chargeTone || this.paused) return;
     // Called every frame; only bother the audio clock when the value has really moved.
@@ -181,11 +164,7 @@ export class AudioEngine {
     this.chargeGain.gain.setTargetAtTime(charge > 0 ? 0.05 + 0.09 * charge : 0, now, 0.03);
   }
 
-  /**
-   * The low rumble of the floor itself, louder the more it is moving.
-   *
-   * @param energy mechanical energy in the membrane, in joules
-   */
+  /** The rumble of the floor, from the membrane's energy in joules. */
   setRumble(energy: number): void {
     if (!this.context || this.paused) return;
     const level = Math.min(0.2, Math.sqrt(Math.max(energy, 0)) / 420);
@@ -202,15 +181,6 @@ export class AudioEngine {
     return peak;
   }
 
-  /** Stops the music and releases the audio device. */
-  dispose(): void {
-    if (this.timer !== null) window.clearInterval(this.timer);
-    this.timer = null;
-    void this.context?.close();
-    this.context = null;
-  }
-
-  /** Plays the sound for something that happened on the arena. */
   playEvent(event: SimEvent, pan = 0): void {
     const heft = 'kind' in event ? (HEFT[event.kind] ?? 1) : 1;
     switch (event.type) {
@@ -360,7 +330,6 @@ export class AudioEngine {
     }
   }
 
-  /** Plays a sound that belongs to the game's arc or the interface. */
   playCue(cue: GameCue): void {
     if (!this.begin(cue)) return;
     const chime = (
@@ -484,10 +453,9 @@ export class AudioEngine {
     rumble.start();
 
     this.nextStepAt = context.currentTime + 0.1;
-    this.timer = window.setInterval(() => this.schedule(), TICK_MS);
+    window.setInterval(() => this.schedule(), TICK_MS);
   }
 
-  /** Queues up every music note due in the next little while. */
   private schedule(): void {
     const context = this.context;
     if (!context || context.state !== 'running') return;
@@ -615,10 +583,7 @@ export class AudioEngine {
     source.start(when, Math.random() * 0.5, seconds + 0.02);
   }
 
-  /**
-   * Counts a sound and says whether it may start now. It may not if sound is
-   * not running yet, or the same sound started a moment ago.
-   */
+  /** Counts a sound and says whether it may start now. */
   private begin(name: string): boolean {
     const context = this.context;
     if (!context || context.state !== 'running') return false;
@@ -629,7 +594,7 @@ export class AudioEngine {
     return true;
   }
 
-  /** A single pitched sound that slides from one frequency to another and fades out. */
+  /** A pitched sound that slides between two frequencies and fades out. */
   private tone(options: ToneOptions): void {
     const context = this.context!;
     const start = context.currentTime + (options.delay ?? 0);
@@ -654,7 +619,7 @@ export class AudioEngine {
     oscillator.stop(end + 0.02);
   }
 
-  /** A burst of filtered noise whose filter sweeps from one frequency to another. */
+  /** A burst of noise whose filter sweeps between two frequencies. */
   private hiss(options: NoiseOptions): void {
     const context = this.context!;
     const start = context.currentTime + (options.delay ?? 0);
@@ -682,7 +647,6 @@ export class AudioEngine {
     source.stop(end + 0.02);
   }
 
-  /** Puts a sound somewhere between the left and right speakers. */
   private place(node: AudioNode, pan: number): AudioNode {
     if (pan === 0) return node;
     const panner = this.context!.createStereoPanner();

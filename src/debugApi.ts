@@ -11,9 +11,9 @@ export interface PlayerSnapshot {
   z: number;
   speed: number;
   grounded: boolean;
-  /** How hard the membrane is pushing on the ball, in newtons. */
+  /** Newtons. */
   support: number;
-  /** How far a stomp is charged, 0 to 1. */
+  /** 0 to 1. */
   charge: number;
   anchored: boolean;
   staggered: boolean;
@@ -31,32 +31,28 @@ export interface EnemySnapshot {
 
 export interface GameSnapshot {
   phase: Phase;
-  /** Round number, counting from 1. */
+  /** Counting from 1. */
   round: number;
   lives: number;
-  /** Enemies of this round still to arrive. */
   waiting: number;
   difficulty: Difficulty;
-  /** Plates the boss has left, or null when there is no boss on the arena. */
+  /** Null when there is no boss on the arena. */
   bossPlates: number | null;
 }
 
 export interface PerfSnapshot {
   fps: number;
-  /** Longest recent frame, in milliseconds. */
+  /** Milliseconds. */
   worstFrameMs: number;
-  /** Time the game's own code takes per frame, in milliseconds. */
+  /** Milliseconds the game's own code takes per frame. */
   scriptMs: number;
-  /** Share of full resolution being rendered. */
+  /** Share of full resolution. */
   renderScale: number;
-  /** Average cost of one simulation step, in milliseconds. */
+  /** Milliseconds per simulation step. */
   stepMs: number;
 }
 
-/**
- * A small handle on the running simulation, reachable from the browser
- * console as `window.taut`. The end-to-end tests drive the game through it.
- */
+/** Reachable from the console as `window.taut`. The browser tests drive the game through it. */
 export interface DebugApi {
   tick(): number;
   energy(): number;
@@ -81,10 +77,7 @@ declare global {
   }
 }
 
-/**
- * @returns a function that gives the input forced through `hold`, or null
- *   while the keyboard is in charge
- */
+/** @returns the input forced through `hold`, or null while the keyboard is in charge */
 export function installDebugApi(
   sim: Simulation,
   audio: AudioEngine,

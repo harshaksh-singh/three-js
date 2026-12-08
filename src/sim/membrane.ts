@@ -8,12 +8,11 @@ import { MATERIALS, densityOf, type Material } from './materials';
  */
 export const COURANT_LIMIT = Math.SQRT1_2;
 
-/** What a body standing at some point of the membrane feels under it. */
 export interface SurfaceSample {
-  /** Cell type of the nearest node. `CELL_VOID` means there is nothing to stand on. */
+  /** Cell type of the nearest node. */
   cell: number;
   height: number;
-  /** Vertical speed of the surface in m/s. */
+  /** m/s */
   velocity: number;
   /** Height change per metre along +x and +z. */
   slopeX: number;
@@ -47,11 +46,11 @@ export class Membrane {
   readonly spacing: number;
   readonly dt: number;
 
-  /** Displacement from rest in metres, one value per node. */
+  /** Metres from rest, one per node. */
   readonly height: Float32Array;
-  /** Vertical velocity in m/s, one value per node. */
+  /** m/s, one per node. */
   readonly velocity: Float32Array;
-  /** Heights as they were one step earlier. Views blend between the two for smooth motion. */
+  /** Heights one step earlier, for blending when drawing. */
   readonly previousHeight: Float32Array;
   readonly cells: Uint8Array;
   readonly materials: Uint8Array;
@@ -64,7 +63,6 @@ export class Membrane {
   private readonly linked: Uint8Array;
   /** Acceleration from outside forces, consumed by the next step. */
   private readonly push: Float32Array;
-  /** Indices of the nodes the solver actually moves. */
   private free = new Uint32Array(0);
   private maxSpeed = 0;
 
@@ -99,7 +97,7 @@ export class Membrane {
     this.refresh();
   }
 
-  /** Courant number of the fastest material on the grid. Must stay below `COURANT_LIMIT`. */
+  /** Must stay below `COURANT_LIMIT`. */
   get courant(): number {
     return (this.maxSpeed * this.dt) / this.spacing;
   }
@@ -109,15 +107,11 @@ export class Membrane {
     return (COURANT_LIMIT * this.spacing) / this.dt;
   }
 
-  /** Number of nodes the solver moves. */
   get freeCount(): number {
     return this.free.length;
   }
 
-  /**
-   * Rebuilds everything derived from `cells` and `materials`. Call it after
-   * editing either array, for example when part of the arena tears away.
-   */
+  /** Rebuilds what is derived from `cells` and `materials`. Call after editing either. */
   refresh(): void {
     const { size, cells, materials, palette } = this;
     const last = size - 1;
@@ -173,7 +167,6 @@ export class Membrane {
     }
   }
 
-  /** Advances the membrane by one timestep. */
   step(): void {
     const { height, velocity, linked, speedSq, drag, push, free, size, dt } = this;
     const k = dt / (this.spacing * this.spacing);
@@ -201,7 +194,6 @@ export class Membrane {
     push.fill(0);
   }
 
-  /** Returns the membrane to rest. */
   reset(): void {
     this.previousHeight.fill(0);
     this.height.fill(0);
@@ -210,11 +202,8 @@ export class Membrane {
   }
 
   /**
-   * Hits the membrane with an instantaneous impulse (N*s, positive is up)
-   * spread over a circular footprint. The full impulse always ends up in the
-   * membrane, however the footprint overlaps edges or materials.
-   *
-   * @returns false if the footprint touched no free membrane.
+   * Instant impulse in N*s (positive up) over a circular footprint. All of it ends up in
+   * the membrane. Returns false if the footprint touched no free membrane.
    */
   applyImpulse(x: number, z: number, impulse: number, radius: number): boolean {
     const count = this.gatherFootprint(x, z, radius);
@@ -226,12 +215,7 @@ export class Membrane {
     return count > 0;
   }
 
-  /**
-   * Presses on the membrane with a force (N, positive is up) for the duration
-   * of the next step. Call it every step for a sustained load.
-   *
-   * @returns false if the footprint touched no free membrane.
-   */
+  /** Force in N (positive up) for the next step only. Returns false on a miss. */
   applyForce(x: number, z: number, force: number, radius: number): boolean {
     const count = this.gatherFootprint(x, z, radius);
     const perArea = force / (this.spacing * this.spacing);
@@ -242,11 +226,7 @@ export class Membrane {
     return count > 0;
   }
 
-  /**
-   * Reads the surface at a world position: height, vertical speed and slope,
-   * interpolated between the four surrounding nodes. Nodes without membrane
-   * are left out, so values stay sensible right up to an open edge.
-   */
+  /** Height, vertical speed and slope at a world position. Missing nodes are left out. */
   sample(x: number, z: number, out: SurfaceSample): SurfaceSample {
     const { size, linked, height, velocity } = this;
     const gx = x / this.spacing + this.origin;
@@ -296,12 +276,9 @@ export class Membrane {
   }
 
   /**
-   * Mechanical energy currently stored in the membrane, in joules.
-   *
-   * The stored velocity belongs to the moment half a step before the stored
-   * heights. To compare like with like, the stretch term pairs each current
-   * height difference with the one from a step earlier. Measured this way the
-   * energy of an undamped membrane is constant, not merely close to it.
+   * Energy in joules. Velocity is stored half a step behind height, so the stretch term
+   * pairs each height difference with the one a step earlier. Measured that way, an
+   * undamped membrane's energy is exactly constant.
    */
   energy(): MembraneEnergy {
     const { size, linked, height, velocity, invDensity, free, dt } = this;
@@ -330,7 +307,7 @@ export class Membrane {
     return { kinetic, potential, total: kinetic + potential };
   }
 
-  /** Total vertical momentum of the membrane in kg*m/s. */
+  /** kg*m/s */
   momentum(): number {
     const { velocity, invDensity, free } = this;
     let sum = 0;
@@ -341,7 +318,6 @@ export class Membrane {
     return sum * this.spacing * this.spacing;
   }
 
-  /** Largest displacement from rest anywhere on the membrane. */
   peakHeight(): number {
     let peak = 0;
     for (let n = 0; n < this.free.length; n++) {
@@ -360,11 +336,7 @@ export class Membrane {
     return (after - before) / (2 * this.spacing);
   }
 
-  /**
-   * Finds the free nodes under a circular footprint and gives each a share of
-   * it, falling off smoothly towards the edge. Shares add up to one. Results
-   * go into the kernel scratch arrays; the return value is how many were found.
-   */
+  /** Shares a circular footprint among the free nodes under it. Returns how many. */
   private gatherFootprint(x: number, z: number, radius: number): number {
     const { size, cells } = this;
     const gx = x / this.spacing + this.origin;

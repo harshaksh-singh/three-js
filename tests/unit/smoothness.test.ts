@@ -100,13 +100,11 @@ describe('the frame meter', () => {
     expect(meter.count).toBe(3);
   });
 
-  it('reports zero before any frame, and after a reset', () => {
+  it('reports zero before any frame', () => {
     const meter = new FrameMeter();
-    expect(meter.fps).toBe(0);
-    meter.add(16);
-    meter.reset();
     expect(meter.count).toBe(0);
     expect(meter.fps).toBe(0);
+    expect(meter.worst).toBe(0);
   });
 });
 

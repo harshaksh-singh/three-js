@@ -7,15 +7,10 @@ export const CELL_FREE = 1;
 /** Membrane clamped at rest height. Waves reflect off it upside down. */
 export const CELL_PINNED = 2;
 
-/**
- * Static description of an arena: which nodes of the square grid carry
- * membrane, and what it is made of. Nodes are stored row by row, so the node
- * at column `x`, row `z` lives at index `z * size + x`.
- */
+/** Nodes are stored row by row: column `x`, row `z` is at index `z * size + x`. */
 export interface ArenaLayout {
-  /** Nodes per side. */
   readonly size: number;
-  /** Distance between neighbouring nodes in metres. */
+  /** Metres between neighbouring nodes. */
   readonly spacing: number;
   readonly cells: Uint8Array;
   readonly materials: Uint8Array;
@@ -32,15 +27,12 @@ export function emptyLayout(size: number, spacing: number): ArenaLayout {
   };
 }
 
-/** World coordinate of a node along either axis. The grid is centred on the origin. */
+/** The grid is centred on the origin. */
 export function nodeCoord(layout: ArenaLayout, index: number): number {
   return (index - (layout.size - 1) / 2) * layout.spacing;
 }
 
-/**
- * Calls `visit` for every node within `radius` of a world position, skipping
- * the outermost ring of the grid, which always stays void.
- */
+/** Skips the outermost ring of the grid, which always stays void. */
 function forEachNodeInDisc(
   layout: ArenaLayout,
   cx: number,
@@ -73,7 +65,7 @@ export interface Patch {
   radius: number;
 }
 
-/** A stretch of the rim, given by the direction of its middle and its angular width, in radians. */
+/** Direction of its middle and angular width, in radians. */
 export interface Arc {
   angle: number;
   width: number;
@@ -82,15 +74,11 @@ export interface Arc {
 export interface DrumOptions {
   size: number;
   spacing: number;
-  /** Outer radius of the membrane, including the rim. */
+  /** Including the rim. */
   radius: number;
-  /** Width of the clamped band along the edge. */
   rimWidth: number;
   gelPatches?: readonly Patch[];
-  /**
-   * Stretches where the rim is missing. There the membrane runs out to its
-   * edge unclamped and simply ends: nothing stops a ball going over.
-   */
+  /** Where the rim is missing, the membrane runs out to an open edge. */
   gaps?: readonly Arc[];
 }
 
@@ -101,7 +89,6 @@ function angleBetween(a: number, b: number): number {
   return Math.min(difference, turn - difference);
 }
 
-/** A circular membrane clamped along its rim, like a drum head. */
 export function drumLayout(options: DrumOptions): ArenaLayout {
   const { size, spacing, radius, rimWidth, gelPatches = [], gaps = [] } = options;
   const layout = emptyLayout(size, spacing);

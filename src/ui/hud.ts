@@ -3,7 +3,7 @@ import type { EnemyKind } from '../sim/enemy';
 import { PLAYER } from '../sim/player';
 import type { Simulation } from '../sim/simulation';
 
-/** Seconds a banner stays on screen. Matches the animation in the stylesheet. */
+// Seconds. Matches the animation in the stylesheet.
 const BANNER_TIME = 2.4;
 
 const BOSS_NAMES: Partial<Record<EnemyKind, string>> = {
@@ -17,15 +17,13 @@ function byId(id: string): HTMLElement {
   return element;
 }
 
-/** Changes an element's text only if it is different, so an unchanged HUD costs nothing. */
+/** Writes only when the text differs, so an unchanged HUD costs nothing. */
 function setText(element: HTMLElement, text: string): void {
   if (element.textContent !== text) element.textContent = text;
 }
 
-/** What each row of pips last showed, so unchanged rows are left alone. */
 const pipState = new WeakMap<HTMLElement, string>();
 
-/** Makes sure a row holds exactly `count` pips and marks all but the first `lit` as spent. */
 function setPips(row: HTMLElement, count: number, lit: number): void {
   const state = `${count}:${lit}`;
   if (pipState.get(row) === state) return;
@@ -35,11 +33,7 @@ function setPips(row: HTMLElement, count: number, lit: number): void {
   Array.from(row.children).forEach((pip, index) => pip.classList.toggle('spent', index >= lit));
 }
 
-/**
- * Everything drawn over the game in HTML: lives, energy, round, the boss's
- * plates, banners between rounds, the pause notice and the start and end
- * screens. It only reads the simulation.
- */
+/** Everything drawn over the game in HTML. It only reads the simulation. */
 export class Hud {
   private readonly lives = byId('lives');
   private readonly energy = byId('energy');
@@ -125,13 +119,11 @@ export class Hud {
     }
   }
 
-  /** Shows whether sound is switched off. */
   setMuted(muted: boolean): void {
     this.sound.textContent = muted ? 'Sound off' : 'Sound on';
     this.sound.classList.toggle('off', muted);
   }
 
-  /** Shows or hides the notice that the game is paused. */
   setPaused(paused: boolean): void {
     this.paused.hidden = !paused;
   }

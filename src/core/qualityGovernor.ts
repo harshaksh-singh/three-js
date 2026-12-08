@@ -1,25 +1,21 @@
-/** Render resolution at each quality level, as a share of full resolution. */
+/** Share of full resolution at each level. */
 export const QUALITY_STEPS: readonly number[] = [1, 0.85, 0.72, 0.6, 0.5];
 
-/** Frames looked at before deciding anything. About a second and a half at 60 fps. */
+// About a second and a half at 60 fps.
 const WINDOW = 90;
-/** Frames ignored after a change, while the new resolution settles in. */
+// Frames ignored after a change, while the new resolution settles.
 const SETTLE = 30;
-/** A frame longer than this is a pause (a hidden tab, a debugger), not a slow frame. */
+// Longer than this is a pause (a hidden tab), not a slow frame.
 const PAUSE_MS = 250;
-/** Clean windows in a row needed before trying a higher level again. */
+// Clean windows in a row before trying a higher level again.
 const PATIENCE = 8;
 
 /**
- * Lowers the render resolution when the machine cannot hold the target
- * frame rate, and carefully raises it again when it can.
- *
- * It only ever acts on a whole window of frames, never on one bad frame, and
- * it remembers when raising the resolution failed so that it does not keep
- * trying and causing the very stutter it is there to prevent.
+ * Lowers the render resolution when frames run slow and raises it again carefully. It acts
+ * on whole windows of frames, never on one bad frame, and backs off each time raising fails.
  */
 export class QualityGovernor {
-  /** Index into `QUALITY_STEPS`. 0 is full resolution. */
+  /** Index into `QUALITY_STEPS`. */
   level = 0;
 
   private readonly slowMs: number;
@@ -30,21 +26,16 @@ export class QualityGovernor {
   private patience = PATIENCE;
   private onTrial = false;
 
-  /** @param floorFps the frame rate to defend; resolution drops if the game runs slower */
+  /** @param floorFps resolution drops if the game runs slower than this */
   constructor(floorFps = 57) {
     this.slowMs = 1000 / floorFps;
   }
 
-  /** The share of full resolution to render at. */
   get scale(): number {
     return QUALITY_STEPS[this.level];
   }
 
-  /**
-   * Takes one frame time.
-   *
-   * @returns true if the level has just changed and the resolution should be updated
-   */
+  /** Returns true if the level has just changed. */
   observe(ms: number): boolean {
     if (ms > PAUSE_MS) return false;
     if (this.settle > 0) {

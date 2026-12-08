@@ -8,14 +8,12 @@ const JUMP = ['Space'];
 const STOMP = ['KeyF', 'KeyJ'];
 const ANCHOR = ['ShiftLeft', 'ShiftRight'];
 
-/** Tracks which keys are down and turns them into what the player is asking for. */
 export class Controls {
   private readonly held = new Set<string>();
-  /** Keys pressed since the last read, kept so a tap shorter than a frame still counts. */
+  /** Pressed since the last read, so a tap shorter than a frame still counts. */
   private readonly tapped = new Set<string>();
   private mouseStomp = false;
 
-  /** @param surface the element that takes mouse clicks for stomping */
   constructor(surface: HTMLElement) {
     surface.addEventListener('pointerdown', (event) => {
       if (event.button === 0) this.mouseStomp = true;
@@ -39,12 +37,7 @@ export class Controls {
     });
   }
 
-  /**
-   * Fills in the player's input for the next step.
-   *
-   * @param heading unit vector along the ground in the direction the camera
-   *   looks, so that "forward" always means away from the viewer
-   */
+  /** @param heading unit vector along the ground in the direction the camera looks */
   read(heading: { x: number; z: number }, out: PlayerInput): void {
     const ahead = this.axis(FORWARD, BACK);
     const side = this.axis(RIGHT, LEFT);

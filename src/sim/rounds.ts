@@ -1,33 +1,27 @@
 import type { EnemyKind } from './enemy';
 
-/** A group of enemies of one kind arriving one after another. */
 export interface Arrival {
-  /** Seconds into the round at which the first one drops in. */
+  /** Seconds into the round. */
   after: number;
   kind: EnemyKind;
   count: number;
-  /** Seconds between one and the next. */
+  /** Seconds between arrivals. */
   every: number;
 }
 
 export interface Round {
   title: string;
   arrivals: Arrival[];
-  /** True for a boss round, which is announced differently. */
   boss?: boolean;
 }
 
-/** Shorthand for one group of arrivals. */
 function wave(after: number, kind: EnemyKind, count: number, every = 0.6): Arrival {
   return { after, kind, count, every };
 }
 
 /**
- * The campaign for the Drum: twenty rounds in two acts, each ending in a boss.
- *
- * The first act teaches one thing at a time: the ram, crowds, the Hopper,
- * the Brute. The second act mixes them in growing numbers. Enemies also get
- * faster and tougher with every round; see `hardened`.
+ * Twenty rounds in two acts, each ending in a boss. The first act teaches one thing at a
+ * time; the second mixes them in growing numbers.
  */
 export const ROUNDS: readonly Round[] = [
   { title: 'First contact', arrivals: [wave(0, 'roller', 4, 2.2)] },

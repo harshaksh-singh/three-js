@@ -2,7 +2,7 @@ import type { Ball } from './ball';
 import { GRAVITY, SIM_DT, SIM_HZ } from './constants';
 import { pressOnMembrane } from './contact';
 import type { Director } from './director';
-import { DROP_HEIGHT, hardened, type Enemy, type EnemyContext, type EnemyKind } from './enemy';
+import { DROP_HEIGHT, Enemy, hardened, type EnemyContext, type EnemyKind } from './enemy';
 import { EVENT_LIMIT, type SimEvent } from './events';
 import { Hopper } from './hopper';
 import { HOPS, TUNING } from './kinds';
@@ -10,40 +10,26 @@ import type { ArenaLayout } from './layout';
 import { Membrane, createSurfaceSample } from './membrane';
 import { RAPIER } from './physics';
 import { Player, noInput, type PlayerInput } from './player';
-import { Roller } from './roller';
 
 /** A ball that drops this far below the arena is gone. */
 const FALL_LIMIT = -15;
-/**
- * Steps for which a shockwave from the player stays dangerous. Long enough
- * to cross the arena and come back once off the rim.
- */
+// Long enough to cross the arena and come back off the rim once.
 const WAVE_STEPS = Math.round(2.2 * SIM_HZ);
 
-/**
- * The whole game state that advances in fixed steps: the membrane, the balls
- * on it and the rules that connect them.
- *
- * `loadPhysics()` must have finished before one is created.
- */
+/** Everything that advances in fixed steps. `loadPhysics()` must have finished first. */
 export class Simulation {
   readonly membrane: Membrane;
   readonly world: RAPIER.World;
   readonly player: Player;
-  /** Enemies currently on, or falling past, the arena. */
   readonly enemies: Enemy[] = [];
   /** Runs rounds and lives. Without one the arena is a sandbox with no rules. */
   director: Director | null = null;
 
-  /** What the player is asking for. Set it before each step. */
+  /** Set before each step. */
   input: PlayerInput = noInput();
-  /** Number of steps taken since the start or the last reset. */
   tick = 0;
-  /** How many times the player has dropped off the arena. */
   falls = 0;
-  /** How many enemies have gone over the edge. */
   ringOuts = 0;
-  /** How many enemies the floor has broken. */
   shattered = 0;
 
   private readonly balls: Ball[] = [];
@@ -71,43 +57,28 @@ export class Simulation {
     };
   }
 
-  /**
-   * Hands over everything that has happened since the last call, oldest
-   * first, and forgets it. Sound and effects are driven from this.
-   */
+  /** Returns everything that has happened since the last call, and forgets it. */
   drainEvents(): SimEvent[] {
     const events = this.events;
     this.events = [];
     return events;
   }
 
-  /** True while a shockwave the player made is still crossing the arena. */
   get waveLive(): boolean {
     return this.waveSteps > 0;
   }
 
-  /** Simulated time in seconds. */
   get time(): number {
     return this.tick * SIM_DT;
   }
 
-  /**
-   * Drives the membrane downwards at a point, with no ball involved. A tool
-   * for tests and the debug console; nothing in the game itself calls it.
-   *
-   * @param impulse strength in N*s; the sign is ignored, a stomp always pushes down
-   * @param radius footprint radius in metres
-   */
+  /** Hits the membrane directly, with no ball. For tests and the debug console. */
   stomp(x: number, z: number, impulse: number, radius: number): boolean {
     this.waveSteps = WAVE_STEPS;
     return this.membrane.applyImpulse(x, z, -Math.abs(impulse), radius);
   }
 
-  /**
-   * Drops an enemy in above a point on the arena.
-   *
-   * @param threat how much tougher than standard to make it; see `hardened`
-   */
+  /** Drops an enemy in. `threat` makes it tougher; see `hardened`. */
   spawn(kind: EnemyKind, x: number, z: number, threat = 0): Enemy {
     const tuning = hardened(TUNING[kind], threat);
     const y = this.membrane.sample(x, z, this.sample).height + tuning.radius + DROP_HEIGHT;
@@ -119,7 +90,7 @@ export class Simulation {
       hopper.hop = hop;
       enemy = hopper;
     } else {
-      enemy = new Roller(kind, this.world, tuning, x, y, z);
+      enemy = new Enemy(kind, this.world, tuning, x, y, z);
     }
 
     this.enemies.push(enemy);
@@ -186,17 +157,11 @@ export class Simulation {
     this.falls = 0;
   }
 
-  /** Frees the engine's memory. The simulation cannot be used afterwards. */
-  dispose(): void {
-    this.world.free();
-  }
-
   private report(event: SimEvent): void {
     this.events.push(event);
     if (this.events.length > EVENT_LIMIT) this.events.shift();
   }
 
-  /** Turns what the player and the enemies did this step into events. */
   private collectCues(): void {
     const { x, z } = this.player.ball;
     for (const cue of this.player.cues) this.report({ ...cue, x, z });

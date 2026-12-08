@@ -13,26 +13,23 @@ const UNIT: Record<InspectorMode, string> = { height: 'm', velocity: 'm/s', layo
 export interface InspectorStats {
   tick: number;
   time: number;
-  /** Average cost of one simulation step in milliseconds. */
+  /** Milliseconds per simulation step. */
   stepMs: number;
-  /** Frames per second, averaged over the last couple of seconds. */
   fps: number;
-  /** Longest recent frame in milliseconds. */
+  /** Milliseconds. */
   worstFrameMs: number;
-  /** Time the game's own code takes per frame, in milliseconds. */
+  /** Milliseconds the game's own code takes per frame. */
   scriptMs: number;
-  /** Share of full resolution being rendered. */
+  /** Share of full resolution. */
   renderScale: number;
   paused: boolean;
-  /** Surface values under the cursor, if it is over the membrane. */
   probe: (SurfaceSample & { x: number; z: number }) | null;
   player: Ball;
 }
 
 /**
- * A debug panel that shows the solver's arrays directly, one pixel per node,
- * with no shading in between. If a wave shows up here it exists in the
- * simulation; if it only shows up in the 3D view it would be a rendering bug.
+ * Shows the solver's arrays directly, one pixel per node. A wave that shows up here exists
+ * in the simulation; one that only shows up in the 3D view would be a rendering bug.
  */
 export class FieldInspector {
   private readonly panel: HTMLElement;

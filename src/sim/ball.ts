@@ -6,14 +6,12 @@ export interface BallOptions {
   x: number;
   y: number;
   z: number;
-  /** Bounciness against other balls, 0 to 1. */
   restitution?: number;
 }
 
 /**
- * A rigid sphere. The physics engine owns its motion and its collisions with
- * other balls; this class adds what the engine does not know about: whether
- * the membrane is holding the ball up, and the forces the game wants to apply.
+ * A rigid sphere. The engine owns its motion and collisions with other balls; this adds
+ * what the engine does not know: whether the membrane is holding it up.
  */
 export class Ball {
   readonly radius: number;
@@ -25,7 +23,7 @@ export class Ball {
   x = 0;
   y = 0;
   z = 0;
-  // Where it was one step earlier. Views blend between the two for smooth motion.
+  // One step earlier, for blending when drawing.
   previousX = 0;
   previousY = 0;
   previousZ = 0;
@@ -33,18 +31,17 @@ export class Ball {
   vy = 0;
   vz = 0;
 
-  // Force collected during the current step, in newtons.
+  // Newtons, collected during the current step.
   fx = 0;
   fy = 0;
   fz = 0;
 
-  /** True while the membrane is pushing on the ball. */
   grounded = false;
   /** Steps since the membrane last pushed on it. */
   airSteps = 0;
-  /** How hard the membrane pushes, in newtons. */
+  /** Newtons. */
   support = 0;
-  /** How far the ball has sunk into the surface, in metres. */
+  /** Metres sunk into the surface. */
   depth = 0;
 
   constructor(world: RAPIER.World, options: BallOptions) {
@@ -82,12 +79,11 @@ export class Ball {
     this.rigid.recomputeMassPropertiesFromColliders();
   }
 
-  /** Horizontal speed in m/s. */
   get speed(): number {
     return Math.hypot(this.vx, this.vz);
   }
 
-  /** Changes the ball's velocity at once. Values are impulses in N*s. */
+  /** Impulses in N*s. */
   kick(ix: number, iy: number, iz: number): void {
     this.rigid.applyImpulse({ x: ix, y: iy, z: iz }, true);
     this.vx += ix / this.currentMass;
@@ -95,7 +91,6 @@ export class Ball {
     this.vz += iz / this.currentMass;
   }
 
-  /** Puts the ball somewhere, at rest. */
   place(x: number, y: number, z: number): void {
     this.rigid.setTranslation({ x, y, z }, true);
     this.rigid.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -111,7 +106,6 @@ export class Ball {
     this.previousZ = this.z;
   }
 
-  /** Hands the force collected this step to the engine. */
   pushForces(dt: number): void {
     if (this.fx !== 0 || this.fy !== 0 || this.fz !== 0) {
       this.rigid.applyImpulse({ x: this.fx * dt, y: this.fy * dt, z: this.fz * dt }, true);
@@ -119,7 +113,6 @@ export class Ball {
     this.fx = this.fy = this.fz = 0;
   }
 
-  /** Copies position and velocity back from the engine. */
   pull(): void {
     this.previousX = this.x;
     this.previousY = this.y;

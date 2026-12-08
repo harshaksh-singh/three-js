@@ -3,9 +3,8 @@ import { SIM_HZ } from './constants';
 import type { Membrane } from './membrane';
 import type { RAPIER } from './physics';
 
-/** What the person at the keyboard wants, sampled once per simulation step. */
 export interface PlayerInput {
-  /** Desired direction of travel in world space. Length above 1 is clamped. */
+  /** World space. Length above 1 is clamped. */
   moveX: number;
   moveZ: number;
   jump: boolean;
@@ -17,7 +16,6 @@ export function noInput(): PlayerInput {
   return { moveX: 0, moveZ: 0, jump: false, stomp: false, anchor: false };
 }
 
-/** Something the player did this step that is worth reporting. */
 export type PlayerCue =
   | { type: 'slam'; strength: number }
   | { type: 'jump' }
@@ -29,91 +27,60 @@ export type PlayerCue =
 export const PLAYER = {
   radius: 0.6,
   mass: 60,
-  /** Mass while anchored. The extra weight is what deepens the dent. */
   anchoredMass: 120,
-  /** Top rolling speed in m/s. Kept below the 9 m/s wave speed of rubber. */
+  /** m/s. Below the 9 m/s wave speed of rubber. */
   speed: 6,
   anchoredSpeed: 2.2,
-  /** Speed multiplier while a stomp is being charged. */
   chargingSlowdown: 0.45,
   /** Seconds to close most of the gap between current and wanted velocity. */
   response: 0.1,
-  /** Strongest acceleration the ball can give itself on the ground and in the air, m/s^2. */
+  /** m/s^2 */
   accel: 26,
   airAccel: 6,
-  /**
-   * Strongest braking with no input, m/s^2. Deliberately weak: the ball holds
-   * its place on a gentle slope but a steep wave face still carries it off.
-   */
+  /** m/s^2. Weak on purpose: it holds on a gentle slope, but a steep wave face carries it off. */
   idleBrake: 9,
-  /** Upward speed gained from a jump, m/s. */
+  /** m/s */
   jumpSpeed: 5.6,
   /**
-   * Steps over which a jump pushes off. Spreading the push out gives the
-   * floor time to carry it away as a wave; a single-step kick would pour all
-   * of it into the few kilograms of membrane directly under the ball.
+   * Spread over several steps. A single-step kick would pour it all into the few
+   * kilograms of membrane under the ball.
    */
   jumpPushSteps: 12,
-  /** Radius of the patch of floor a jump pushes against, in metres. */
+  /** Metres. */
   jumpFootprint: 1.1,
-  /** Seconds of holding for a full stomp. */
+  /** Seconds. */
   chargeTime: 1,
-  /**
-   * Downward impulse of a stomp in N*s, from a tap to a full charge. It is a
-   * fixed kick, not a fixed speed, so an anchored ball stomps no harder.
-   */
+  /** N*s, from a tap to a full charge. A fixed impulse, so an anchored ball stomps no harder. */
   slamImpulse: { min: 150, max: 620 },
-  /** Downward speed of a stomp started in the air, m/s. */
+  /** m/s */
   diveSpeed: 9,
   /** A jump or stomp still counts this many steps after leaving the surface. */
   graceSteps: 8,
   /** A jump pressed this many steps before landing still fires on landing. */
   bufferSteps: 10,
-  /** Steps before another jump is allowed. */
   jumpCooldown: 30,
-  /** Steps off the floor after which coming down counts as a landing that makes a wave. */
+  /** Steps in the air before coming down counts as a landing. */
   flightSteps: 20,
-  /** Seconds after being put back on the arena during which rams cannot stagger the ball. */
+  /** Seconds of immunity to staggering after a respawn. */
   respawnShield: 2,
-  /**
-   * Stomps and dives draw on a reserve of energy, from 0 to 1, so they have
-   * to be spent with some thought. A tap costs `stompBase`, a full charge
-   * costs `stompBase + stompPerCharge`, and the reserve refills by
-   * `energyRegen` per second.
-   */
+  /** Energy runs from 0 to 1. A tap costs stompBase; a full charge adds stompPerCharge. */
   stompBase: 0.2,
   stompPerCharge: 0.5,
   diveCost: 0.2,
   energyRegen: 0.2,
-  /**
-   * Energy spent per second while anchored. Anchoring shrugs off rams, so it
-   * has to cost something, and what it costs is the energy for the next stomp.
-   */
+  /** Per second. Anchoring spends the energy the next stomp needs. */
   anchorDrain: 0.3,
 };
 
-/**
- * The Weight: the ball the player steers.
- *
- * Every verb works through physics the rest of the game shares. Rolling and
- * anchoring change the load on the membrane. A jump pushes the ball up and the
- * membrane down by the same amount. A stomp only drives the ball downwards;
- * the wave it makes is whatever the contact with the surface turns that into.
- */
+/** The ball the player steers. Every move goes through the same physics as everything else. */
 export class Player {
   readonly ball: Ball;
-  /** How far a stomp is charged, 0 to 1. */
+  /** 0 to 1. */
   charge = 0;
-  /** Reserve that stomps and dives spend, 0 to 1. */
+  /** 0 to 1. */
   energy = 1;
-  /**
-   * True on a step in which the ball has just made an attack: a stomp
-   * released on the floor, or the landing from a dive. Only these can break
-   * enemies. A plain jump and its landing still shake the floor, and a
-   * Hopper will still jump at them, but they are not attacks.
-   */
+  /** Set on the step an attack lands: a released stomp, or a dive landing. A jump is not one. */
   madeWave = false;
-  /** What it has done this step that is worth reporting. The simulation empties this. */
   readonly cues: PlayerCue[] = [];
   anchored = false;
 
@@ -140,21 +107,15 @@ export class Player {
     });
   }
 
-  /** True while a ram has knocked the ball loose and it cannot steer or brake. */
   get staggered(): boolean {
     return this.staggerSteps > 0;
   }
 
-  /** True for a moment after being put back on the arena, while rams cannot stagger it. */
   get shielded(): boolean {
     return this.shieldSteps > 0;
   }
 
-  /**
-   * Called when an enemy's ram connects. The collision itself is the physics
-   * engine's business; this takes away the ball's grip for a while so the
-   * knock actually carries it somewhere. An anchored ball shrugs it off.
-   */
+  /** A ram connected. The collision is the engine's; this removes grip so the knock carries. */
   stagger(seconds: number): void {
     if (this.anchored || this.shielded) return;
     this.staggerSteps = Math.max(this.staggerSteps, Math.round(seconds * SIM_HZ));
@@ -162,7 +123,6 @@ export class Player {
     this.cues.push({ type: 'hit' });
   }
 
-  /** Call once per step, before contacts are worked out. */
   update(input: PlayerInput, membrane: Membrane, dt: number): void {
     const ball = this.ball;
     // Just after leaving the surface still counts, so a press a moment late is not lost.
@@ -194,7 +154,6 @@ export class Player {
 
     if (this.shieldSteps > 0) this.shieldSteps--;
     if (this.staggerSteps > 0) {
-      // Knocked loose: no steering, no braking, no moves until it wears off.
       this.staggerSteps--;
       this.jumpBuffer = 0;
       this.jumpWasHeld = input.jump;
@@ -233,7 +192,6 @@ export class Player {
     this.stompWasHeld = input.stomp;
   }
 
-  /** Forgets everything in progress. Used when the ball is put back on the arena. */
   clear(): void {
     this.staggerSteps = 0;
     this.anchorSpent = false;
@@ -289,7 +247,6 @@ export class Player {
     this.jumpCooldown = PLAYER.jumpCooldown;
   }
 
-  /** One step of a jump: the ball is pushed up and the floor is pushed down just as hard. */
   private pushOff(membrane: Membrane, dt: number): void {
     const ball = this.ball;
     const force = (PLAYER.mass * PLAYER.jumpSpeed) / (PLAYER.jumpPushSteps * dt);
@@ -298,7 +255,7 @@ export class Player {
     this.pushSteps--;
   }
 
-  /** Drives the ball into the surface. The membrane only feels it through contact. */
+  /** Kicks the ball only. The membrane feels it through contact. */
   private slam(): void {
     const { min, max } = PLAYER.slamImpulse;
     this.madeWave = true;
@@ -307,7 +264,6 @@ export class Player {
     this.energy -= PLAYER.stompBase + PLAYER.stompPerCharge * this.charge;
   }
 
-  /** A stomp begun in mid-air: stop rising and plunge. */
   private dive(): void {
     const ball = this.ball;
     const target = Math.min(ball.vy, 0) - PLAYER.diveSpeed;

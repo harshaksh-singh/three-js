@@ -1,0 +1,396 @@
+import { TENSION } from './constants';
+import { CELL_FREE, CELL_VOID, type ArenaLayout } from './layout';
+import { MATERIALS, densityOf, type Material } from './materials';
+
+/**
+ * Largest Courant number (speed * dt / spacing) the explicit scheme survives
+ * on a 2D grid. Above it the shortest wavelengths grow without bound.
+ */
+export const COURANT_LIMIT = Math.SQRT1_2;
+
+/** What a body standing at some point of the membrane feels under it. */
+export interface SurfaceSample {
+  /** Cell type of the nearest node. `CELL_VOID` means there is nothing to stand on. */
+  cell: number;
+  height: number;
+  /** Vertical speed of the surface in m/s. */
+  velocity: number;
+  /** Height change per metre along +x and +z. */
+  slopeX: number;
+  slopeZ: number;
+}
+
+export interface MembraneEnergy {
+  kinetic: number;
+  potential: number;
+  total: number;
+}
+
+export function createSurfaceSample(): SurfaceSample {
+  return { cell: CELL_VOID, height: 0, velocity: 0, slopeX: 0, slopeZ: 0 };
+}
+
+/**
+ * A stretched membrane on a square grid, advanced with a fixed timestep.
+ *
+ * Each free node obeys   density * h_tt = TENSION * laplacian(h) - drag + load.
+ * Tension is uniform and density varies per material, so wave speed is
+ * sqrt(TENSION / density) and reflections at material borders come out of the
+ * same update with no special cases.
+ *
+ * Edges: a pinned neighbour counts as height zero (the wave flips when it
+ * reflects), a void neighbour is simply left out of the sum (the edge is free
+ * and the wave reflects upright).
+ */
+export class Membrane {
+  readonly size: number;
+  readonly spacing: number;
+  readonly dt: number;
+
+  /** Displacement from rest in metres, one value per node. */
+  readonly height: Float32Array;
+  /** Vertical velocity in m/s, one value per node. */
+  readonly velocity: Float32Array;
+  readonly cells: Uint8Array;
+  readonly materials: Uint8Array;
+
+  private readonly palette: readonly Material[];
+  private readonly speedSq: Float32Array;
+  private readonly drag: Float32Array;
+  private readonly invDensity: Float32Array;
+  /** 1 where membrane exists (free or pinned), 0 where it does not. */
+  private readonly linked: Uint8Array;
+  /** Acceleration from outside forces, consumed by the next step. */
+  private readonly push: Float32Array;
+  /** Indices of the nodes the solver actually moves. */
+  private free = new Uint32Array(0);
+  private maxSpeed = 0;
+
+  private readonly origin: number;
+  private kernelIndex: number[] = [];
+  private kernelWeight: number[] = [];
+
+  constructor(layout: ArenaLayout, dt: number, palette: readonly Material[] = MATERIALS) {
+    const count = layout.size * layout.size;
+    if (layout.cells.length !== count || layout.materials.length !== count) {
+      throw new Error('layout arrays do not match its size');
+    }
+    if (!(dt > 0)) throw new Error(`timestep must be positive, got ${dt}`);
+
+    this.size = layout.size;
+    this.spacing = layout.spacing;
+    this.dt = dt;
+    this.palette = palette;
+    this.origin = (layout.size - 1) / 2;
+
+    this.cells = layout.cells.slice();
+    this.materials = layout.materials.slice();
+    this.height = new Float32Array(count);
+    this.velocity = new Float32Array(count);
+    this.speedSq = new Float32Array(count);
+    this.drag = new Float32Array(count);
+    this.invDensity = new Float32Array(count);
+    this.linked = new Uint8Array(count);
+    this.push = new Float32Array(count);
+
+    this.refresh();
+  }
+
+  /** Courant number of the fastest material on the grid. Must stay below `COURANT_LIMIT`. */
+  get courant(): number {
+    return (this.maxSpeed * this.dt) / this.spacing;
+  }
+
+  /** Fastest wave speed this grid and timestep can carry without blowing up. */
+  get speedLimit(): number {
+    return (COURANT_LIMIT * this.spacing) / this.dt;
+  }
+
+  /** Number of nodes the solver moves. */
+  get freeCount(): number {
+    return this.free.length;
+  }
+
+  /**
+   * Rebuilds everything derived from `cells` and `materials`. Call it after
+   * editing either array, for example when part of the arena tears away.
+   */
+  refresh(): void {
+    const { size, cells, materials, palette } = this;
+    const last = size - 1;
+
+    // The stencil reads all four neighbours without bounds checks, so the
+    // outermost ring of the grid has to stay empty.
+    for (let k = 0; k < size; k++) {
+      if (
+        cells[k] !== CELL_VOID ||
+        cells[last * size + k] !== CELL_VOID ||
+        cells[k * size] !== CELL_VOID ||
+        cells[k * size + last] !== CELL_VOID
+      ) {
+        throw new Error('the outer ring of the grid must be void');
+      }
+    }
+
+    const free: number[] = [];
+    this.maxSpeed = 0;
+
+    for (let i = 0; i < cells.length; i++) {
+      const cell = cells[i];
+      this.linked[i] = cell === CELL_VOID ? 0 : 1;
+
+      if (cell !== CELL_FREE) {
+        this.height[i] = 0;
+        this.velocity[i] = 0;
+        this.push[i] = 0;
+        this.speedSq[i] = 0;
+        this.drag[i] = 1;
+        this.invDensity[i] = 0;
+        continue;
+      }
+
+      const material = palette[materials[i]];
+      if (!material) throw new Error(`node ${i} uses unknown material ${materials[i]}`);
+
+      free.push(i);
+      this.speedSq[i] = material.speed * material.speed;
+      // Drag is applied implicitly, so heavy damping can never flip the sign of the velocity.
+      this.drag[i] = 1 / (1 + material.damping * this.dt);
+      this.invDensity[i] = 1 / densityOf(material);
+      this.maxSpeed = Math.max(this.maxSpeed, material.speed);
+    }
+
+    this.free = Uint32Array.from(free);
+
+    if (this.courant > COURANT_LIMIT) {
+      throw new Error(
+        `wave speed ${this.maxSpeed} m/s is unstable on this grid ` +
+          `(limit ${this.speedLimit.toFixed(2)} m/s at dt=${this.dt.toFixed(5)}s)`,
+      );
+    }
+  }
+
+  /** Advances the membrane by one timestep. */
+  step(): void {
+    const { height, velocity, linked, speedSq, drag, push, free, size, dt } = this;
+    const k = dt / (this.spacing * this.spacing);
+
+    // Velocity first, from the old heights, then heights from the new
+    // velocity. Doing it in this order is what keeps the energy bounded.
+    for (let n = 0; n < free.length; n++) {
+      const i = free[n];
+      const h = height[i];
+      const laplacian =
+        linked[i - 1] * (height[i - 1] - h) +
+        linked[i + 1] * (height[i + 1] - h) +
+        linked[i - size] * (height[i - size] - h) +
+        linked[i + size] * (height[i + size] - h);
+
+      velocity[i] = (velocity[i] + speedSq[i] * laplacian * k + push[i] * dt) * drag[i];
+    }
+
+    for (let n = 0; n < free.length; n++) {
+      const i = free[n];
+      height[i] += velocity[i] * dt;
+    }
+
+    push.fill(0);
+  }
+
+  /** Returns the membrane to rest. */
+  reset(): void {
+    this.height.fill(0);
+    this.velocity.fill(0);
+    this.push.fill(0);
+  }
+
+  /**
+   * Hits the membrane with an instantaneous impulse (N*s, positive is up)
+   * spread over a circular footprint. The full impulse always ends up in the
+   * membrane, however the footprint overlaps edges or materials.
+   *
+   * @returns false if the footprint touched no free membrane.
+   */
+  applyImpulse(x: number, z: number, impulse: number, radius: number): boolean {
+    const count = this.gatherFootprint(x, z, radius);
+    const perArea = impulse / (this.spacing * this.spacing);
+    for (let n = 0; n < count; n++) {
+      const i = this.kernelIndex[n];
+      this.velocity[i] += perArea * this.kernelWeight[n] * this.invDensity[i];
+    }
+    return count > 0;
+  }
+
+  /**
+   * Presses on the membrane with a force (N, positive is up) for the duration
+   * of the next step. Call it every step for a sustained load.
+   *
+   * @returns false if the footprint touched no free membrane.
+   */
+  applyForce(x: number, z: number, force: number, radius: number): boolean {
+    const count = this.gatherFootprint(x, z, radius);
+    const perArea = force / (this.spacing * this.spacing);
+    for (let n = 0; n < count; n++) {
+      const i = this.kernelIndex[n];
+      this.push[i] += perArea * this.kernelWeight[n] * this.invDensity[i];
+    }
+    return count > 0;
+  }
+
+  /**
+   * Reads the surface at a world position: height, vertical speed and slope,
+   * interpolated between the four surrounding nodes. Nodes without membrane
+   * are left out, so values stay sensible right up to an open edge.
+   */
+  sample(x: number, z: number, out: SurfaceSample): SurfaceSample {
+    const { size, linked, height, velocity } = this;
+    const gx = x / this.spacing + this.origin;
+    const gz = z / this.spacing + this.origin;
+    const x0 = Math.floor(gx);
+    const z0 = Math.floor(gz);
+
+    out.cell = CELL_VOID;
+    out.height = out.velocity = out.slopeX = out.slopeZ = 0;
+    if (x0 < 0 || z0 < 0 || x0 >= size - 1 || z0 >= size - 1) return out;
+
+    const fx = gx - x0;
+    const fz = gz - z0;
+    const i00 = z0 * size + x0;
+    const i10 = i00 + 1;
+    const i01 = i00 + size;
+    const i11 = i01 + 1;
+
+    // The membrane reaches half a cell past its last node and no further.
+    const nearest = (fz < 0.5 ? i00 : i01) + (fx < 0.5 ? 0 : 1);
+    if (!linked[nearest]) return out;
+    out.cell = this.cells[nearest];
+
+    const w00 = (1 - fx) * (1 - fz) * linked[i00];
+    const w10 = fx * (1 - fz) * linked[i10];
+    const w01 = (1 - fx) * fz * linked[i01];
+    const w11 = fx * fz * linked[i11];
+    const norm = 1 / (w00 + w10 + w01 + w11);
+    out.height =
+      (w00 * height[i00] + w10 * height[i10] + w01 * height[i01] + w11 * height[i11]) * norm;
+    out.velocity =
+      (w00 * velocity[i00] + w10 * velocity[i10] + w01 * velocity[i01] + w11 * velocity[i11]) *
+      norm;
+    out.slopeX =
+      (w00 * this.nodeSlope(i00, 1) +
+        w10 * this.nodeSlope(i10, 1) +
+        w01 * this.nodeSlope(i01, 1) +
+        w11 * this.nodeSlope(i11, 1)) *
+      norm;
+    out.slopeZ =
+      (w00 * this.nodeSlope(i00, size) +
+        w10 * this.nodeSlope(i10, size) +
+        w01 * this.nodeSlope(i01, size) +
+        w11 * this.nodeSlope(i11, size)) *
+      norm;
+    return out;
+  }
+
+  /**
+   * Mechanical energy currently stored in the membrane, in joules.
+   *
+   * The stored velocity belongs to the moment half a step before the stored
+   * heights. To compare like with like, the stretch term pairs each current
+   * height difference with the one from a step earlier. Measured this way the
+   * energy of an undamped membrane is constant, not merely close to it.
+   */
+  energy(): MembraneEnergy {
+    const { size, linked, height, velocity, invDensity, free, dt } = this;
+
+    let stretch = 0;
+    for (let i = 0; i < linked.length - size; i++) {
+      if (!linked[i]) continue;
+      if (linked[i + 1]) {
+        const d = height[i + 1] - height[i];
+        stretch += d * (d - (velocity[i + 1] - velocity[i]) * dt);
+      }
+      if (linked[i + size]) {
+        const d = height[i + size] - height[i];
+        stretch += d * (d - (velocity[i + size] - velocity[i]) * dt);
+      }
+    }
+
+    let motion = 0;
+    for (let n = 0; n < free.length; n++) {
+      const i = free[n];
+      motion += (velocity[i] * velocity[i]) / invDensity[i];
+    }
+
+    const potential = 0.5 * TENSION * stretch;
+    const kinetic = 0.5 * motion * this.spacing * this.spacing;
+    return { kinetic, potential, total: kinetic + potential };
+  }
+
+  /** Total vertical momentum of the membrane in kg*m/s. */
+  momentum(): number {
+    const { velocity, invDensity, free } = this;
+    let sum = 0;
+    for (let n = 0; n < free.length; n++) {
+      const i = free[n];
+      sum += velocity[i] / invDensity[i];
+    }
+    return sum * this.spacing * this.spacing;
+  }
+
+  /** Largest displacement from rest anywhere on the membrane. */
+  peakHeight(): number {
+    let peak = 0;
+    for (let n = 0; n < this.free.length; n++) {
+      const h = Math.abs(this.height[this.free[n]]);
+      if (h > peak) peak = h;
+    }
+    return peak;
+  }
+
+  /** Central-difference slope at a node. A missing neighbour is treated as level with the node. */
+  private nodeSlope(i: number, stride: number): number {
+    if (!this.linked[i]) return 0;
+    const here = this.height[i];
+    const before = this.linked[i - stride] ? this.height[i - stride] : here;
+    const after = this.linked[i + stride] ? this.height[i + stride] : here;
+    return (after - before) / (2 * this.spacing);
+  }
+
+  /**
+   * Finds the free nodes under a circular footprint and gives each a share of
+   * it, falling off smoothly towards the edge. Shares add up to one. Results
+   * go into the kernel scratch arrays; the return value is how many were found.
+   */
+  private gatherFootprint(x: number, z: number, radius: number): number {
+    const { size, cells } = this;
+    const gx = x / this.spacing + this.origin;
+    const gz = z / this.spacing + this.origin;
+    // Never let the footprint shrink below one node, or small bodies could slip between them.
+    const r = Math.max(radius / this.spacing, 0.75);
+
+    const xMin = Math.max(1, Math.ceil(gx - r));
+    const xMax = Math.min(size - 2, Math.floor(gx + r));
+    const zMin = Math.max(1, Math.ceil(gz - r));
+    const zMax = Math.min(size - 2, Math.floor(gz + r));
+
+    let count = 0;
+    let sum = 0;
+    for (let nz = zMin; nz <= zMax; nz++) {
+      for (let nx = xMin; nx <= xMax; nx++) {
+        const i = nz * size + nx;
+        if (cells[i] !== CELL_FREE) continue;
+        const dx = nx - gx;
+        const dz = nz - gz;
+        const q = (dx * dx + dz * dz) / (r * r);
+        if (q >= 1) continue;
+        const weight = (1 - q) * (1 - q);
+        this.kernelIndex[count] = i;
+        this.kernelWeight[count] = weight;
+        sum += weight;
+        count++;
+      }
+    }
+
+    for (let n = 0; n < count; n++) this.kernelWeight[n] /= sum;
+    return count;
+  }
+}

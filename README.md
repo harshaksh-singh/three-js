@@ -5,43 +5,75 @@ physics. You do not hit enemies directly. You stomp, the surface carries the wav
 does the work: it travels, bounces off the rim, slows down in heavy material and adds up with
 other waves.
 
-![Round one: a Roller and a Hopper closing in while a stomp charges](docs/media/prototype.png)
+![The Warden, a Brute, a Hopper and a Roller closing in on a charged stomp](docs/media/prototype.png)
 
 ## Status
 
-The game is being built in milestones. This is a playable prototype: one arena, two kinds of
-enemy and eight rounds, with a start, a way to win and a way to lose.
+The game is being built in milestones. This is a playable prototype: one arena, five kinds of
+enemy including two bosses, and a twenty-round campaign that can be won or lost.
 
 | Milestone                                            | State       |
 | ---------------------------------------------------- | ----------- |
 | Project setup, tests, CI                             | Done        |
 | Wave solver, membrane rendering, field inspector     | Done        |
 | Player ball: contact with the floor, rolling         | Done        |
-| Jump, charged stomp, dive, anchor                    | Done        |
-| Enemies: the Roller and the Hopper, ramming          | Done        |
-| Rounds, lives, winning and losing                    | Done        |
-| More materials, tears, upgrades, bosses, more arenas | Not started |
+| Jump, charged stomp, dive, anchor, energy            | Done        |
+| Enemies: Roller, Hopper, Brute; ramming              | Done        |
+| Bosses: the Warden and the Tyrant                    | Done        |
+| Twenty rounds, lives, difficulty, winning and losing | Done        |
+| More materials, tears, upgrades, more arenas         | Not started |
 | Sound                                                | Not started |
 
 ## How to play
 
-**Goal:** survive all eight rounds on the Drum. Break every enemy before they knock you off
-the edge. You have three lives; a life is lost each time you fall.
+**Goal:** survive all twenty rounds on the Drum. Break every enemy before they knock you off
+the edge. A life is lost each time you fall. Round 10 and round 20 are boss rounds.
 
-- **Your weapon is the floor.** Hold stomp to charge, release to slam. The wave breaks
-  enemies within about four metres. A longer charge reaches further.
-- **Enemies ram.** They flash white and swell for half a second, then launch at you. A hit
-  knocks you back and takes your grip for a moment. Move aside, jump over it, or hold anchor
-  to take it standing.
-- **Rollers** (pink) just chase and ram.
-- **Hoppers** (green) feel a wave coming and jump over it. They glow amber for about a second
-  after landing, when they cannot jump again. That is when a second wave breaks them.
-- **Your dent pulls things in.** Enemies slide towards you, which helps gather them for one
-  stomp and hurts when you are near the rim.
+### Why enemies blast
+
+- **Only your shockwaves break enemies.** Hold stomp and a ring grows on the floor around
+  you. Let go, and the wave travels out through the floor. Enemies inside the ring get hit
+  hard enough to shatter.
+- **Closer is stronger.** The wave fades as it spreads. A full charge reaches about four and
+  a half metres, half a charge about two, a quick tap breaks nothing.
+- **A jump is a small shockwave too**, when you push off and again when you land. It only
+  breaks things right next to you.
+- **Nothing else breaks them.** Not bumping into each other, not hitting the rim, not you
+  rolling past. If something shattered, one of your waves reached it.
+- **Edges that glow brighter are closer to breaking.** An enemy's outline flares as the floor
+  loads it.
+
+### The enemies
+
+| Enemy  | Looks like         | What it does                                           | How to beat it                               |
+| ------ | ------------------ | ------------------------------------------------------ | -------------------------------------------- |
+| Roller | Pink, round        | Chases and rams                                        | One stomp                                    |
+| Hopper | Green, pointed     | Jumps over a wave it feels coming                      | Hit it again while it glows amber on landing |
+| Brute  | Orange, large      | Rams harder; takes two hits                            | Two stomps                                   |
+| Warden | Blue-white, ringed | Boss of round 10. Six plates. Its ram is nearly a fall | Stomp from close, then get out of its way    |
+| Tyrant | Violet, two rings  | Boss of round 20. Nine plates, and it jumps waves      | Stomp just after it lands                    |
+
+Enemies get faster, quicker to ram and a little harder to break with every round.
+
+### Staying alive
+
+- **Enemies ram.** They flash white and swell, then launch in a straight line. A hit knocks
+  you back and takes your grip for a moment. Roll aside, jump over it, or hold anchor.
 - **Stomps cost energy.** The amber bar at the top drains with each stomp or dive and while
-  you anchor, and refills when you do none of those. Mashing runs it dry.
+  you anchor, and refills when you do none of those.
 - **Mind the gaps.** Most of the rim is clamped and will usually turn you back. The four
   glowing gaps have no rim: get knocked through one and you are gone.
+- **Your dent pulls things in.** Enemies slide towards you, which gathers them for one stomp.
+
+### Difficulty
+
+Chosen on the start screen with `1`, `2` or `3`.
+
+| Level  | Lives | Enemies                                  |
+| ------ | ----- | ---------------------------------------- |
+| Easy   | 5     | Standard at first, somewhat tougher late |
+| Normal | 3     | A little tougher from the start          |
+| Hard   | 3     | Much tougher from the start              |
 
 ## Running it
 
@@ -67,15 +99,9 @@ Then open the address Vite prints, normally http://localhost:5173.
 | `F2`                      | Show or hide the field inspector                        |
 | `Tab`                     | Switch the inspector between height / velocity / layout |
 | `Enter`                   | Start, or play again once a game is over                |
-| `P`                       | Pause                                                   |
+| `1` `2` `3`               | Difficulty, on the start screen                         |
+| `P`                       | Pause and resume                                        |
 | `R`                       | Back to the start screen                                |
-
-## How enemies die
-
-Nothing in the game has a damage radius. An enemy breaks when the floor pushes on it with more
-than 2.6 times its own weight, and that push is the real contact force from the simulation.
-So a stomp's reach is whatever the wave physics makes it: strong close in, fading with
-distance, stronger where two waves meet. Enemies also die by going over the edge.
 
 ## Scripts
 

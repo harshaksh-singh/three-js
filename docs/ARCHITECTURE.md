@@ -160,7 +160,8 @@ wave into the membrane directly.
 
 ### Enemies
 
-`Enemy` holds what every enemy shares; `Roller` and `Hopper` are small classes on top of it.
+`Enemy` holds what every enemy shares. `Roller` is that and nothing more; `Hopper` adds the
+jump. The five kinds are those two classes with different numbers, listed in `sim/kinds.ts`.
 
 | State   | What it does                                                        |
 | ------- | ------------------------------------------------------------------- |
@@ -173,32 +174,46 @@ A ram's damage is the collision itself, resolved by Rapier from the two masses a
 The only thing the game adds is that the player loses grip for a moment, so the knock carries
 somewhere. An anchored player keeps its grip.
 
-The Hopper adds one sense and one move. Each step it samples the membrane's vertical speed at
-six points two metres around itself; if any is fast, it pushes off (up for the Hopper, down
-by the same impulse for the floor). After landing it cannot hop again for 1.4 seconds.
+A Hopper samples the membrane's vertical speed at points around itself each step; if any is
+fast, it pushes off (up for the Hopper, down by the same impulse for the floor). After
+landing it cannot hop again for a while, and its own landing is absorbed.
+
+Enemies in later rounds are made from the same numbers pushed further (`hardened`): faster,
+shorter wind-up and recovery, a slightly higher limit.
 
 ### How enemies break
 
 Every ball knows how hard the floor is pushing on it. An enemy divides that by its own weight
-to get a load in g, smooths it over a few steps and breaks above a limit (2.6 g). Measured
-loads on a Roller from a full stomp, by distance from the player:
+to get a load in g and smooths it over a few steps. If the load passes the enemy's limit it
+loses a plate, and with no plates left it breaks.
 
-| Distance | 2 m | 3 m | 4 m | 6 m | 8 m | 11 m |
-| -------- | --- | --- | --- | --- | --- | ---- |
-| Load (g) | 4.5 | 3.5 | 2.9 | 2.2 | 2.0 | 1.7  |
+Measured peak loads on a Roller, lowest to highest over different timings:
 
-So one full stomp reaches about four metres, and nothing in the code says so; the number
-falls out of the wave. Readings near the limit vary by a few tenths with timing and position,
-which is why the limit sits a little under the four-metre figure.
+| Action     | within 2 m | 3 m     | 4.6 m   | 6 m     | 8 m     |
+| ---------- | ---------- | ------- | ------- | ------- | ------- |
+| Full stomp | 2.9–3.9    | 2.7–3.0 | 2.4–2.7 | 2.1–2.5 | 1.9–2.1 |
+| Half stomp | 2.5–3.2    | 1.8–2.2 | 1.7–1.9 | 1.5–1.8 | 1.5–1.7 |
+| Jump       | 4.1–6.3    | 1.8–2.6 | 1.9–2.3 | 1.9–2.0 | 1.8–2.1 |
+| Tap        | 1.4–2.0    | 1.4–1.7 | 1.3–1.7 | 1.2–1.5 | 1.3     |
 
-A Hopper in the air has no contact and so no load: the wave passes under it. Its own landing
-is cushioned for a quarter of a second, or its hop would break it. Being thrown by a wave and
-landing hard is not cushioned.
+The Roller's limit is 2.3, so a full stomp is dependable out to about four and a half metres
+and nothing in the code says so; the reach falls out of the wave. Bigger balls feel a wave
+less sharply, because their footprint averages it, so the Brute and the bosses have limits
+just under 2. That effect is also why the bosses are only moderately larger and heavier than
+a Brute: on a ball three times the player's mass, a full stomp read no higher than the ball's
+own rolling about.
+
+**Only the player's waves count.** A hit registers only while `waveLive` is set, which it is
+for 2.2 seconds after the player stomps, pushes off for a jump or lands from a flight. The
+load itself is still the true contact force; the gate only decides _when_ it is allowed to
+matter. Without it, enemies broke from their own rams, from hitting the rim, from each
+other's landings and from the player's dent passing under them, and to a player that looked
+random. Two narrower exceptions remain: an enemy is braced during and just after its own ram,
+and it cannot lose a second plate within a short guard time.
 
 What waves do _not_ do well is carry things sideways. A ball rides up and over a passing wave
-and ends up almost where it started; even a full stomp at two metres shoves a Roller only
-about a metre. Ring-outs come from ramming and from enemies caught near the rim, not from
-waves sweeping the arena.
+and ends up almost where it started. Ring-outs come from ramming and from enemies caught near
+a gap, not from waves sweeping the arena.
 
 ### Why the arena is the size it is
 
@@ -220,17 +235,35 @@ Two measurements set the Drum's shape.
 `ready → intro → fight → cleared → …→ won`, or to `lost` when the lives run out.
 
 - A round is cleared when every scheduled enemy has arrived and none is left.
-- At most ten enemies are alive at once; later arrivals wait.
-- Enemies drop in on a ring, never within six metres of the player.
+- At most twelve enemies are alive at once; later arrivals wait.
+- Enemies drop in on a ring, never within five metres of the player.
 - A fall costs a life only while a game is running. The player returns to the centre and
   cannot be staggered for two seconds.
+- Threat, the amount by which enemies are hardened, rises from round to round. The three
+  difficulty levels set where it starts, how far it climbs and how many lives there are.
+  Bosses are tuned by hand and are not hardened.
+
+### How the difficulty was set
+
+Balance was checked by playing the whole campaign with scripted players, since a change that
+looks harder on paper often is not. Two results from that process shaped the design:
+
+- A player that did nothing at all once won every round, because enemies broke themselves on
+  their own rams. That led to bracing, and later to the rule that only the player's waves
+  count.
+- A player that stood still and mashed stomp won without losing a life. That led to stomps
+  costing energy, and to rams starting from outside a stomp's reach.
+
+With the current numbers, a scripted player that sidesteps every ram perfectly wins on Easy
+and loses around round 14 to 16 on Normal and Hard; one that only mashes stomp loses in
+round 13; one that does nothing loses in round 1.
 
 ## Testing
 
 | Level      | Tool                         | What it covers                                                                                       |
 | ---------- | ---------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Unit       | Vitest                       | The solver against known physics; contact; every player move; Roller behaviour and breaking          |
-| End to end | Playwright                   | The built game boots in Chromium, takes keyboard input, breaks a Roller with a stomp, logs no errors |
+| Unit       | Vitest                       | The solver against known physics; contact; player moves; every enemy kind; rounds, lives, difficulty |
+| End to end | Playwright                   | The built game boots in Chromium, takes keyboard input, breaks an enemy, pauses, loses and restarts  |
 | Static     | TypeScript, ESLint, Prettier | Types, lint rules, formatting                                                                        |
 
 All of them run in CI on every push (`.github/workflows/ci.yml`).

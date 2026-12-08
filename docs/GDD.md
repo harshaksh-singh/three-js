@@ -96,6 +96,7 @@ fronts lets them estimate when a wave will reach them.
 | Enemy   | Behaviour                              | Counter                                             |
 | ------- | -------------------------------------- | --------------------------------------------------- |
 | Roller  | Chases; drifts downhill                | Lure it into your dent, then stomp                  |
+| Brute   | A heavier Roller that takes two hits   | Two stomps; do not stand in front of it             |
 | Hopper  | Jumps just before a wave arrives       | Two staggered waves; the second catches the landing |
 | Surfer  | Rides crests to gain speed             | Stand in gel, or cancel the wave it rides           |
 | Limpet  | Clamps down and becomes a pinned point | Reflect a wave into it while it moves               |
@@ -118,28 +119,33 @@ passes underneath, anchor to take the hit without losing grip, or break it first
 
 ### How the floor kills
 
-Building the Roller showed what waves can and cannot do, and the kill rule follows from it.
+Building the enemies showed what waves can and cannot do, and the kill rule follows from it.
 
 - **Waves hit; they do not carry.** A ball rides over a passing wave and comes down close to
-  where it was. A full stomp shoves a Roller two metres away by about one metre, and one four
-  metres away hardly at all.
+  where it was. Even a full stomp from two metres shoves a Roller only about a metre.
 - **So enemies break under load.** Each enemy has a limit on how hard the floor may push on
-  it, measured in multiples of its own weight. The push is the simulation's real contact
-  force. The Roller's limit is 2.6 g, which a full stomp delivers dependably out to about
-  four metres.
-- **Tougher enemies raise the limit** above what any single wave delivers. They need two
-  waves arriving together, a reflection focused by the rim, or a slack zone that steepens the
-  wave. That is where interference stops being a bonus and becomes the way to win.
-- **Ring-outs are for ramming and for the rim.** The player is more than twice a Roller's
-  mass, and an enemy popped into the air near the edge has no grip to save itself.
+  it, in multiples of its own weight. The push is the simulation's real contact force.
+- **Only the player's waves count.** The floor jolts enemies for many other reasons: their
+  own rams, the rim, each other, the player's dent rolling past. When those counted, enemies
+  shattered for no reason a player could see. So a hit only registers for about two seconds
+  after the player has made a shockwave: a stomp, a jump's push-off or a landing.
+- **Tougher enemies have plates.** A Brute takes two hits, the bosses six and nine, with a
+  moment of safety after each.
+- **Ring-outs are for ramming and for the rim.** An enemy caught near a gap has nothing to
+  stop it.
 
 ### Bosses
 
-- **The Tuner** retunes sectors between fast and slow, then drives the whole floor in rhythm.
-  Standing waves form, and the fight has to be held from the calm lines between them.
-- **The Seamstress** cuts tears across the arena and stitches in glass and gel.
-- **Undertow** moves beneath the membrane, pushing up a travelling hill. It is vulnerable only
-  where two of the player's waves meet above it.
+Built so far, as tougher versions of the ordinary enemies:
+
+- **The Warden** (round 10): a large Roller with six plates and a long wind-up. Its ram
+  throws the player much further than any ordinary enemy's.
+- **The Tyrant** (round 20): nine plates, the Warden's ram and a Hopper's jump. It can only
+  be hurt in the window after it lands.
+
+Planned, and not built: bosses that change the arena itself. **The Tuner** retunes sectors
+and drives the floor into standing waves; **The Seamstress** cuts tears and stitches in new
+materials; **Undertow** moves beneath the membrane.
 
 ## 7. Hazards and objects
 

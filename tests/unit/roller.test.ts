@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER } from '../../src/sim/player';
-import { ROLLER } from '../../src/sim/roller';
+import { ROLLER } from '../../src/sim/kinds';
 import type { Simulation } from '../../src/sim/simulation';
 import { distance, limp, run, tame, unbreakable, withEnemy } from './enemyHelpers';
 
@@ -247,7 +247,24 @@ describe('breaking a Roller with the floor', () => {
     expect(enemy.broken).toBe(false);
   });
 
-  it('does not break itself by ramming', () => {
+  it('does not break itself by ramming, even with a wave on the floor', () => {
+    const { sim, enemy } = withEnemy('roller', 6);
+    let checked = false;
+    run(sim, 5, (n) => {
+      if (enemy.state === 'windup') sim.input.moveZ = 1;
+      // Keep a shockwave live the whole time, so only its bracing protects it.
+      if (n % 100 === 0) sim.stomp(-9, -9, 5, 0.5);
+      if (enemy.state === 'recover' && !checked) {
+        checked = true;
+        expect(sim.shattered).toBe(0);
+      }
+    });
+    expect(checked).toBe(true);
+  });
+});
+
+describe('things that do not break a Roller', () => {
+  it('crashing into the rim after a missed ram', () => {
     const { sim, enemy } = withEnemy('roller', 6);
     let dashed = false;
     run(sim, 5, () => {
@@ -256,5 +273,52 @@ describe('breaking a Roller with the floor', () => {
     });
     expect(dashed).toBe(true);
     expect(sim.shattered).toBe(0);
+  });
+
+  it('being thrown into the air and landing hard', () => {
+    limp(() => {
+      const { sim, enemy } = withEnemy('roller', 6);
+      run(sim, 2);
+      enemy.ball.kick(0, ROLLER.mass * 6.5, 0);
+      let highest = 0;
+      let hardest = 0;
+      run(sim, 3, () => {
+        highest = Math.max(highest, enemy.ball.y);
+        hardest = Math.max(hardest, enemy.load);
+      });
+
+      // The landing is far beyond its limit, and still does not count.
+      expect(highest).toBeGreaterThan(1.5);
+      expect(hardest).toBeGreaterThan(ROLLER.breakingLoad);
+      expect(enemy.broken).toBe(false);
+    });
+  });
+
+  it('the player rolling past with no stomp', () => {
+    tame(() => {
+      const { sim } = withEnemy('roller', 5);
+      run(sim, 12, (n) => {
+        sim.input.moveX = Math.cos(n / 90);
+        sim.input.moveZ = Math.sin(n / 90);
+      });
+      expect(sim.shattered).toBe(0);
+    });
+  });
+
+  it('a stomp that died away before it arrived', () => {
+    limp(() => {
+      const { sim, enemy } = withEnemy('roller', 4);
+      run(sim, 2);
+      // A feeble stomp far away: it makes a shockwave "live" without hurting anything.
+      sim.stomp(-9, -9, 5, 0.5);
+      expect(sim.waveLive).toBe(true);
+      run(sim, 3);
+      expect(sim.waveLive).toBe(false);
+
+      // Now the floor hits it hard with no shockwave of the player's live.
+      enemy.ball.kick(0, ROLLER.mass * 5, 0);
+      run(sim, 2);
+      expect(enemy.broken).toBe(false);
+    });
   });
 });

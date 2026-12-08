@@ -78,19 +78,51 @@ export class PlayerView extends BallView {
 const EDGE_STRAINED = new THREE.Color(3.2, 2.2, 1.0);
 const EDGE_WARNING = new THREE.Color(3.4, 3.4, 3.4);
 const EDGE_EXPOSED = new THREE.Color(2.6, 1.5, 0.25);
+const EDGE_DYING = new THREE.Color(2.6, 0.1, 0.1);
 
-const LOOKS: Record<EnemyKind, { calm: THREE.Color; body: number }> = {
-  roller: { calm: new THREE.Color(1.3, 0.16, 0.42), body: 0x1c060e },
-  hopper: { calm: new THREE.Color(0.45, 1.5, 0.3), body: 0x0b1a08 },
+type Shape = 'icosahedron' | 'octahedron' | 'dodecahedron';
+
+/** How each kind looks. They differ in outline as well as colour, so they can be told apart at a glance. */
+const LOOKS: Record<EnemyKind, { calm: THREE.Color; body: number; shape: Shape; rings: number }> = {
+  roller: {
+    calm: new THREE.Color(1.3, 0.16, 0.42),
+    body: 0x1c060e,
+    shape: 'icosahedron',
+    rings: 0,
+  },
+  hopper: { calm: new THREE.Color(0.45, 1.5, 0.3), body: 0x0b1a08, shape: 'octahedron', rings: 0 },
+  brute: {
+    calm: new THREE.Color(1.7, 0.75, 0.12),
+    body: 0x1c1004,
+    shape: 'dodecahedron',
+    rings: 0,
+  },
+  warden: { calm: new THREE.Color(0.9, 1.4, 2.2), body: 0x0a1020, shape: 'icosahedron', rings: 1 },
+  tyrant: { calm: new THREE.Color(1.5, 0.45, 2.4), body: 0x160824, shape: 'octahedron', rings: 2 },
 };
 
+function buildShape(shape: Shape, radius: number): THREE.BufferGeometry {
+  switch (shape) {
+    case 'octahedron':
+      return new THREE.OctahedronGeometry(radius * 1.15, 0);
+    case 'dodecahedron':
+      return new THREE.DodecahedronGeometry(radius, 0);
+    default:
+      return new THREE.IcosahedronGeometry(radius, 0);
+  }
+}
+
 export interface EnemyLook {
-  /** How close it is to breaking: 0 at rest, 1 at its limit. */
+  /** How close it is to losing a plate: 0 at rest, 1 at its limit. */
   strain: number;
+  /** Share of its plates it still has, 1 to 0. */
+  health: number;
   /** True while it is winding up a ram. */
   warning: boolean;
-  /** True while it could be broken but cannot dodge. */
+  /** True while it could be hit but cannot dodge. */
   exposed: boolean;
+  /** True for a moment after it has lost a plate. */
+  hit: boolean;
   /** Seconds, for flashing. */
   time: number;
 }
@@ -98,11 +130,13 @@ export interface EnemyLook {
 /**
  * An enemy: a dark faceted lump with lit edges. The edges carry everything
  * the player needs to read: its kind by colour, a white flash before a ram,
- * amber while it is exposed, and a flare as the floor loads it.
+ * amber while it is exposed, red as its plates go, and a flare as the floor
+ * loads it.
  */
 export class EnemyView extends BallView {
   private readonly edgeMaterial: THREE.LineBasicMaterial;
   private readonly calm: THREE.Color;
+  private readonly halo = new THREE.Group();
 
   constructor(kind: EnemyKind, radius: number) {
     super(radius);
@@ -110,11 +144,7 @@ export class EnemyView extends BallView {
     this.calm = look.calm;
     this.edgeMaterial = new THREE.LineBasicMaterial({ color: look.calm.clone() });
 
-    // Rollers are round-ish, Hoppers are sharp, so they differ in outline as well as colour.
-    const shape =
-      kind === 'hopper'
-        ? new THREE.OctahedronGeometry(radius * 1.15, 0)
-        : new THREE.IcosahedronGeometry(radius, 0);
+    const shape = buildShape(look.shape, radius);
     const body = new THREE.Mesh(
       shape,
       new THREE.MeshStandardMaterial({
@@ -127,19 +157,37 @@ export class EnemyView extends BallView {
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(shape), this.edgeMaterial);
     edges.scale.setScalar(1.01);
     this.shell.add(body, edges);
+
+    // Bosses wear rings that stay level while the body rolls inside them.
+    for (let n = 0; n < look.rings; n++) {
+      const ring = new THREE.LineLoop(
+        new THREE.EdgesGeometry(new THREE.CircleGeometry(radius * (1.45 + 0.3 * n), 40)),
+        this.edgeMaterial,
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = radius * (0.25 - 0.5 * n);
+      this.halo.add(ring);
+    }
+    this.object.add(this.halo);
   }
 
   show(look: EnemyLook): void {
     const color = this.edgeMaterial.color;
     color.copy(look.exposed ? EDGE_EXPOSED : this.calm);
+    color.lerp(EDGE_DYING, (1 - look.health) * 0.7);
     color.lerp(EDGE_STRAINED, Math.min(Math.max(look.strain, 0), 1));
+
+    let scale = 1;
     if (look.warning) {
       // Flash faster than anything else on screen: this is the cue to move.
       color.lerp(EDGE_WARNING, 0.5 + 0.5 * Math.sin(look.time * 40));
-      this.object.scale.setScalar(1.15);
-    } else {
-      this.object.scale.setScalar(1);
+      scale = 1.15;
+    } else if (look.hit) {
+      color.lerp(EDGE_WARNING, 0.5 + 0.5 * Math.sin(look.time * 25));
+      scale = 0.9;
     }
+    this.object.scale.setScalar(scale);
+    this.halo.rotation.y = look.time * 0.8;
   }
 
   dispose(): void {

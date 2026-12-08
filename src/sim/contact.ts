@@ -16,6 +16,8 @@ export const CONTACT = {
   stiffness: 30_000,
   /** Loss in N per m/s of closing speed. */
   damping: 450,
+  /** Mass in kg up to which the figures above apply as they are. Heavier balls scale them up. */
+  referenceMass: 60,
   /** Rolling resistance: fraction of sideways speed lost per second while touching. */
   rollDrag: 0.35,
   /** Smallest footprint a ball presses on, in metres. Keeps at least a few nodes under it. */
@@ -48,7 +50,10 @@ export function pressOnMembrane(ball: Ball, membrane: Membrane, scratch: Surface
     if (depth > 0 && depth < ball.radius * 2) {
       // Speed at which the surface and the ball approach each other along the normal.
       const closing = (surface.velocity - ball.vy) * ny - ball.vx * nx - ball.vz * nz;
-      const push = CONTACT.stiffness * depth + CONTACT.damping * closing;
+      // Heavier balls get a proportionally stiffer contact, or a boss would
+      // sink deep into the surface and barely feel a wave passing under it.
+      const heft = Math.max(1, ball.mass / CONTACT.referenceMass);
+      const push = heft * (CONTACT.stiffness * depth + CONTACT.damping * closing);
 
       if (push > 0) {
         ball.fx += push * nx;

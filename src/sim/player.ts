@@ -62,6 +62,8 @@ export const PLAYER = {
   bufferSteps: 10,
   /** Steps before another jump is allowed. */
   jumpCooldown: 30,
+  /** Steps off the floor after which coming down counts as a landing that makes a wave. */
+  flightSteps: 20,
   /** Seconds after being put back on the arena during which rams cannot stagger the ball. */
   respawnShield: 2,
   /**
@@ -73,7 +75,7 @@ export const PLAYER = {
   stompBase: 0.2,
   stompPerCharge: 0.5,
   diveCost: 0.2,
-  energyRegen: 0.24,
+  energyRegen: 0.2,
   /**
    * Energy spent per second while anchored. Anchoring shrugs off rams, so it
    * has to cost something, and what it costs is the energy for the next stomp.
@@ -95,6 +97,11 @@ export class Player {
   charge = 0;
   /** Reserve that stomps and dives spend, 0 to 1. */
   energy = 1;
+  /**
+   * True on a step in which the ball has just sent a shockwave into the
+   * floor: a stomp, a jump's push-off, or a landing after real time in the air.
+   */
+  madeWave = false;
   anchored = false;
 
   private jumpWasHeld = false;
@@ -105,6 +112,7 @@ export class Player {
   private dived = false;
   private staggerSteps = 0;
   private shieldSteps = 0;
+  private stepsInAir = 0;
   private anchorSpent = false;
 
   constructor(world: RAPIER.World, x: number, z: number) {
@@ -144,6 +152,10 @@ export class Player {
     const ball = this.ball;
     // Just after leaving the surface still counts, so a press a moment late is not lost.
     const supported = ball.airSteps <= PLAYER.graceSteps;
+
+    // Coming down after a proper flight hits the floor as hard as a stomp does.
+    this.madeWave = ball.grounded && this.stepsInAir > PLAYER.flightSteps;
+    this.stepsInAir = ball.airSteps;
 
     // Weight only changes while the ball is on the floor. Getting heavier in
     // mid-air would hand it momentum it never earned.
@@ -250,6 +262,7 @@ export class Player {
   }
 
   private startJump(): void {
+    this.madeWave = true;
     this.pushSteps = PLAYER.jumpPushSteps;
     this.jumpBuffer = 0;
     this.jumpCooldown = PLAYER.jumpCooldown;
@@ -267,6 +280,7 @@ export class Player {
   /** Drives the ball into the surface. The membrane only feels it through contact. */
   private slam(): void {
     const { min, max } = PLAYER.slamImpulse;
+    this.madeWave = true;
     this.ball.kick(0, -(min + (max - min) * this.charge), 0);
     this.energy -= PLAYER.stompBase + PLAYER.stompPerCharge * this.charge;
   }

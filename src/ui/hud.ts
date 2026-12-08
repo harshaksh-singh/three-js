@@ -1,9 +1,15 @@
-import { RULES, type Director, type Phase } from '../sim/director';
+import type { Director, Phase } from '../sim/director';
+import type { EnemyKind } from '../sim/enemy';
 import { PLAYER } from '../sim/player';
 import type { Simulation } from '../sim/simulation';
 
 /** Seconds a banner stays on screen. Matches the animation in the stylesheet. */
 const BANNER_TIME = 2.4;
+
+const BOSS_NAMES: Partial<Record<EnemyKind, string>> = {
+  warden: 'The Warden',
+  tyrant: 'The Tyrant',
+};
 
 function byId(id: string): HTMLElement {
   const element = document.getElementById(id);
@@ -11,9 +17,17 @@ function byId(id: string): HTMLElement {
   return element;
 }
 
+/** Makes sure a row holds exactly `count` pips and marks all but the first `lit` as spent. */
+function setPips(row: HTMLElement, count: number, lit: number): void {
+  while (row.children.length < count) row.append(document.createElement('i'));
+  while (row.children.length > count) row.lastElementChild!.remove();
+  Array.from(row.children).forEach((pip, index) => pip.classList.toggle('spent', index >= lit));
+}
+
 /**
- * Everything drawn over the game in HTML: lives, round, score, the banners
- * between rounds and the start and end screens. It only reads the simulation.
+ * Everything drawn over the game in HTML: lives, energy, round, the boss's
+ * plates, banners between rounds, the pause notice and the start and end
+ * screens. It only reads the simulation.
  */
 export class Hud {
   private readonly lives = byId('lives');
@@ -22,35 +36,33 @@ export class Hud {
   private readonly left = byId('left');
   private readonly broken = byId('stat-broken');
   private readonly ringOuts = byId('stat-ringouts');
+  private readonly boss = byId('boss');
+  private readonly bossName = byId('boss-name');
+  private readonly bossPlates = byId('boss-plates');
   private readonly banner = byId('banner');
+  private readonly paused = byId('paused');
   private readonly screen = byId('screen');
   private readonly screenTitle = byId('screen-title');
   private readonly screenText = byId('screen-text');
   private readonly screenPrompt = byId('screen-prompt');
   private readonly help = byId('help');
+  private readonly difficulty = byId('difficulty');
 
   private lastPhase: Phase | null = null;
-  private lastLives = RULES.lives;
+  private lastLives = 0;
   private bannerLeft = 0;
-
-  constructor() {
-    for (let n = 0; n < RULES.lives; n++) {
-      this.lives.append(document.createElement('i'));
-    }
-  }
 
   update(sim: Simulation, director: Director, dt: number): void {
     const phase = director.phase;
     const playing = phase === 'intro' || phase === 'fight' || phase === 'cleared';
+    const round = director.rounds[director.round];
 
-    this.lives.querySelectorAll('i').forEach((pip, index) => {
-      pip.classList.toggle('spent', index >= director.lives);
-    });
+    setPips(this.lives, director.startingLives, director.lives);
+
     // Red when there is not enough left for even a tap of a stomp.
     this.energy.style.transform = `scaleX(${sim.player.energy.toFixed(3)})`;
     this.energy.parentElement!.classList.toggle('low', sim.player.energy < PLAYER.stompBase);
 
-    const round = director.rounds[director.round];
     this.round.textContent = playing
       ? `Round ${director.round + 1} / ${director.rounds.length} · ${round.title}`
       : '';
@@ -58,11 +70,21 @@ export class Hud {
     this.broken.textContent = String(sim.shattered);
     this.ringOuts.textContent = String(sim.ringOuts);
 
+    const boss = playing ? director.boss(sim) : null;
+    this.boss.hidden = boss === null;
+    if (boss) {
+      this.bossName.textContent = BOSS_NAMES[boss.kind] ?? '';
+      setPips(this.bossPlates, boss.tuning.plates, boss.plates);
+    }
+
     if (phase !== this.lastPhase) {
-      if (phase === 'intro') this.announce(`Round ${director.round + 1}`, round.title);
-      if (phase === 'cleared') this.announce('Round cleared', '');
+      if (phase === 'intro') {
+        this.announce(round.boss ? 'Boss' : `Round ${director.round + 1}`, round.title);
+      }
+      if (phase === 'cleared') this.announce(round.boss ? 'Boss down' : 'Round cleared', '');
       this.showScreen(sim, director);
       this.lastPhase = phase;
+      this.lastLives = director.lives;
     }
     if (director.lives < this.lastLives && director.lives > 0) {
       const left = director.lives === 1 ? 'Last life' : `${director.lives} lives left`;
@@ -70,10 +92,20 @@ export class Hud {
     }
     this.lastLives = director.lives;
 
+    for (const option of Array.from(this.difficulty.children)) {
+      const level = (option as HTMLElement).dataset.level;
+      option.classList.toggle('chosen', level === director.difficulty);
+    }
+
     if (this.bannerLeft > 0) {
       this.bannerLeft -= dt;
       if (this.bannerLeft <= 0) this.banner.classList.remove('shown');
     }
+  }
+
+  /** Shows or hides the notice that the game is paused. */
+  setPaused(paused: boolean): void {
+    this.paused.hidden = !paused;
   }
 
   private announce(title: string, detail: string): void {
@@ -104,9 +136,9 @@ export class Hud {
     if (phase === 'ready') {
       this.screenTitle.textContent = 'TAUT';
       this.screenText.textContent =
-        'The floor is your weapon. Stomp to send a shockwave through it and break ' +
-        'everything that comes for you. Enemies flash white before they ram: get out ' +
-        'of the way, or be knocked through a gap in the rim.';
+        'Hold stomp and a ring grows on the floor. Let go, and the shockwave blasts every ' +
+        'enemy inside the ring. Nothing else can break them. Enemies flash white before ' +
+        'they ram: move, or be knocked through a gap in the rim.';
       this.screenPrompt.textContent = 'Press Enter to start';
     } else if (phase === 'won') {
       this.screenTitle.textContent = 'Arena cleared';

@@ -1,5 +1,6 @@
 import { SIM_HZ } from './constants';
-import type { EnemyKind } from './enemy';
+import type { Enemy, EnemyKind } from './enemy';
+import { isBoss } from './kinds';
 import type { Round } from './rounds';
 import type { Simulation } from './simulation';
 
@@ -14,6 +15,19 @@ import type { Simulation } from './simulation';
  */
 export type Phase = 'ready' | 'intro' | 'fight' | 'cleared' | 'won' | 'lost';
 
+export type Difficulty = 'easy' | 'normal' | 'hard';
+
+/**
+ * What each difficulty changes. Threat is how much faster and tougher
+ * enemies are than standard: it starts at `base` in round one and has grown
+ * by `growth` by the last round.
+ */
+export const DIFFICULTY: Record<Difficulty, { lives: number; base: number; growth: number }> = {
+  easy: { lives: 5, base: 0, growth: 0.5 },
+  normal: { lives: 3, base: 0.15, growth: 0.85 },
+  hard: { lives: 3, base: 0.4, growth: 1 },
+};
+
 export const RULES = {
   lives: 3,
   /** Seconds between a round being announced and its first enemy. */
@@ -21,7 +35,7 @@ export const RULES = {
   /** Seconds of quiet after a round is cleared. */
   clearedTime: 3,
   /** Most enemies alive at once. Later arrivals wait their turn. */
-  mostAlive: 10,
+  mostAlive: 12,
   /** Distance from the centre at which enemies drop in, metres. */
   spawnRing: 9.5,
   /** Enemies never drop in closer to the player than this, metres. */
@@ -47,6 +61,8 @@ export class Director {
   /** Index of the current round. */
   round = 0;
   lives = RULES.lives;
+  /** Takes effect the next time a game is started. */
+  difficulty: Difficulty = 'normal';
 
   private timer = 0;
   private clock = 0;
@@ -62,6 +78,23 @@ export class Director {
     return this.queue.length;
   }
 
+  /** Lives a game starts with at the current difficulty. */
+  get startingLives(): number {
+    return DIFFICULTY[this.difficulty].lives;
+  }
+
+  /** How much tougher than standard this round's enemies are. */
+  get threat(): number {
+    const { base, growth } = DIFFICULTY[this.difficulty];
+    const progress = this.rounds.length > 1 ? this.round / (this.rounds.length - 1) : 0;
+    return base + growth * progress;
+  }
+
+  /** The boss on the arena, if there is one. */
+  boss(sim: Simulation): Enemy | null {
+    return sim.enemies.find((enemy) => isBoss(enemy.kind)) ?? null;
+  }
+
   /** True while the outcome is settled and nothing more will happen. */
   get over(): boolean {
     return this.phase === 'won' || this.phase === 'lost';
@@ -70,7 +103,7 @@ export class Director {
   /** Begins a new game from the first round. */
   start(): void {
     this.round = 0;
-    this.lives = RULES.lives;
+    this.lives = this.startingLives;
     this.spawned = 0;
     this.beginIntro();
   }
@@ -79,7 +112,7 @@ export class Director {
   reset(): void {
     this.phase = 'ready';
     this.round = 0;
-    this.lives = RULES.lives;
+    this.lives = this.startingLives;
     this.queue = [];
     this.spawned = 0;
   }
@@ -164,6 +197,8 @@ export class Director {
       z = Math.sin(angle) * RULES.spawnRing;
       if (Math.hypot(x - player.x, z - player.z) >= RULES.spawnClearance) break;
     }
-    sim.spawn(kind, x, z);
+    // Bosses are tuned by hand and come as they are, whatever the round or difficulty.
+    const threat = isBoss(kind) ? 0 : this.threat;
+    sim.spawn(kind, x, z, threat);
   }
 }

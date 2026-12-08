@@ -22,7 +22,17 @@
         <div id="left"></div>
       </div>
 
+      <div class="boss" id="boss" hidden>
+        <span id="boss-name"></span>
+        <div class="plates" id="boss-plates"></div>
+      </div>
+
       <div class="banner" id="banner"></div>
+
+      <div class="paused" id="paused" hidden>
+        <strong>Paused</strong>
+        <span>Press P to resume</span>
+      </div>
 
       <section class="screen" id="screen">
         <h2 id="screen-title"></h2>
@@ -32,7 +42,13 @@
           <li><b>Hold F / LMB</b>charge a stomp, release to slam</li>
           <li><b>Space</b>jump · stomp in the air to dive</li>
           <li><b>Shift</b>anchor: heavy, cannot be knocked back</li>
+          <li><b>P</b>pause</li>
         </ul>
+        <p class="difficulty" id="difficulty">
+          <span data-level="easy"><b>1</b>Easy</span>
+          <span data-level="normal"><b>2</b>Normal</span>
+          <span data-level="hard"><b>3</b>Hard</span>
+        </p>
         <p class="prompt" id="screen-prompt"></p>
       </section>
 

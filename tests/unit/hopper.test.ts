@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { HOP, HOPPER, type Hopper } from '../../src/sim/hopper';
+import { HOP, type Hopper } from '../../src/sim/hopper';
+import { HOPPER, ROLLER } from '../../src/sim/kinds';
 import { OPEN_FLOOR, limp, run, withEnemy } from './enemyHelpers';
 
 /** A Hopper that has landed and is ready, with the player well away from it. */
@@ -155,7 +156,7 @@ describe('a Hopper', () => {
   });
 
   it('is lighter and slower than a Roller', () => {
-    expect(HOPPER.mass).toBeLessThan(25);
-    expect(HOPPER.speed).toBeLessThan(3.4);
+    expect(HOPPER.mass).toBeLessThan(ROLLER.mass);
+    expect(HOPPER.speed).toBeLessThan(ROLLER.speed);
   });
 });

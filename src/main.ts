@@ -11,18 +11,35 @@ import { MembraneView } from './render/membraneView';
 import { Stage } from './render/stage';
 import { THE_DRUM } from './sim/arenas';
 import { SIM_DT } from './sim/constants';
-import { Director } from './sim/director';
+import { Director, type Difficulty } from './sim/director';
 import type { Enemy } from './sim/enemy';
 import { Hopper } from './sim/hopper';
 import { drumLayout } from './sim/layout';
 import { createSurfaceSample } from './sim/membrane';
 import { loadPhysics } from './sim/physics';
 import { PLAYER } from './sim/player';
-import { ROLLER } from './sim/roller';
+import { ROLLER } from './sim/kinds';
 import { ROUNDS } from './sim/rounds';
 import { Simulation } from './sim/simulation';
 import { Hud } from './ui/hud';
 import './styles.css';
+
+const DIFFICULTY_KEYS: Record<string, Difficulty> = {
+  Digit1: 'easy',
+  Digit2: 'normal',
+  Digit3: 'hard',
+};
+
+/**
+ * Roughly how far a stomp will break a standard enemy, in metres, for the
+ * ring drawn on the floor while charging. It is a guide fitted to measured
+ * results, not something the simulation uses: a full stomp reaches about
+ * four and a half metres, half a charge about two, and tougher enemies in
+ * later rounds bring it in.
+ */
+function stompReach(charge: number, threat: number): number {
+  return 4.6 * Math.pow(charge, 1.2) * (1 - 0.25 * Math.min(threat, 1));
+}
 
 async function start(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#stage')!;
@@ -99,10 +116,20 @@ async function start(): Promise<void> {
         break;
       case 'KeyP':
         paused = !paused;
+        hud.setPaused(paused);
         stepper.reset();
+        break;
+      case 'Digit1':
+      case 'Digit2':
+      case 'Digit3':
+        // Difficulty can only be changed between games.
+        if (director.phase !== 'ready' && !director.over) return;
+        director.difficulty = DIFFICULTY_KEYS[event.code];
         break;
       case 'KeyR':
         sim.reset();
+        paused = false;
+        hud.setPaused(false);
         break;
       default:
         return;
@@ -150,11 +177,13 @@ async function start(): Promise<void> {
       const body = enemy.ball;
       enemyView.update(body, shown);
       enemyView.show({
-        // Edges brighten from resting load (1) up to the breaking point.
+        // Edges brighten from resting load (1) up to the point a plate would go.
         strain: (enemy.load - 1) / (enemy.tuning.breakingLoad - 1),
+        health: enemy.plates / enemy.tuning.plates,
         warning: enemy.state === 'windup',
         // A Hopper that has just landed cannot dodge: that is the moment to hit it.
         exposed: enemy instanceof Hopper && !enemy.airborne && enemy.readiness < 1,
+        hit: enemy.guarded,
         time: now / 1000,
       });
       sim.membrane.sample(body.x, body.z, ground);
@@ -162,16 +191,19 @@ async function start(): Promise<void> {
     }
     for (const [enemy, enemyView] of enemyViews) {
       if (sim.enemies.includes(enemy)) continue;
-      if (enemy.broken) bursts.spawn(enemy.ball.x, enemy.ball.y, enemy.ball.z);
+      if (enemy.broken) {
+        bursts.spawn(enemy.ball.x, enemy.ball.y, enemy.ball.z, enemy.tuning.radius / ROLLER.radius);
+      }
       stage.scene.remove(enemyView.object);
       enemyView.dispose();
       enemyViews.delete(enemy);
     }
     bursts.update(shown);
 
-    // While a stomp charges, a ring on the floor grows with it.
+    // While a stomp charges, a ring on the floor shows about how far it will reach.
     if (inPlay && sim.player.charge > 0) {
-      view.showReticle(ball.x, ball.z, 0.9 + 1.3 * sim.player.charge, sim.player.charge);
+      const reach = stompReach(sim.player.charge, director.threat);
+      view.showReticle(ball.x, ball.z, Math.max(reach, ball.radius), sim.player.charge);
     } else {
       view.hideReticle();
     }

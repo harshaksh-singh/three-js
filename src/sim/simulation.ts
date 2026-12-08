@@ -1,17 +1,23 @@
 import type { Ball } from './ball';
-import { GRAVITY, SIM_DT } from './constants';
+import { GRAVITY, SIM_DT, SIM_HZ } from './constants';
 import { pressOnMembrane } from './contact';
 import type { Director } from './director';
-import { DROP_HEIGHT, type Enemy, type EnemyContext, type EnemyKind } from './enemy';
-import { HOPPER, Hopper } from './hopper';
+import { DROP_HEIGHT, hardened, type Enemy, type EnemyContext, type EnemyKind } from './enemy';
+import { Hopper } from './hopper';
+import { HOPS, TUNING } from './kinds';
 import type { ArenaLayout } from './layout';
 import { Membrane, createSurfaceSample } from './membrane';
 import { RAPIER } from './physics';
 import { Player, noInput, type PlayerInput } from './player';
-import { ROLLER, Roller } from './roller';
+import { Roller } from './roller';
 
 /** A ball that drops this far below the arena is gone. */
 const FALL_LIMIT = -15;
+/**
+ * Steps for which a shockwave from the player stays dangerous. Long enough
+ * to cross the arena and come back once off the rim.
+ */
+const WAVE_STEPS = Math.round(2.2 * SIM_HZ);
 
 /**
  * The whole game state that advances in fixed steps: the membrane, the balls
@@ -43,6 +49,7 @@ export class Simulation {
   private readonly sample = createSurfaceSample();
   private readonly context: EnemyContext;
   private readonly idle = noInput();
+  private waveSteps = 0;
 
   constructor(layout: ArenaLayout) {
     this.membrane = new Membrane(layout, SIM_DT);
@@ -54,7 +61,17 @@ export class Simulation {
 
     this.player = new Player(this.world, 0, 0);
     this.balls.push(this.player.ball);
-    this.context = { player: this.player, membrane: this.membrane, sample: createSurfaceSample() };
+    this.context = {
+      player: this.player,
+      membrane: this.membrane,
+      sample: createSurfaceSample(),
+      waveLive: false,
+    };
+  }
+
+  /** True while a shockwave the player made is still crossing the arena. */
+  get waveLive(): boolean {
+    return this.waveSteps > 0;
   }
 
   /** Simulated time in seconds. */
@@ -70,17 +87,29 @@ export class Simulation {
    * @param radius footprint radius in metres
    */
   stomp(x: number, z: number, impulse: number, radius: number): boolean {
+    this.waveSteps = WAVE_STEPS;
     return this.membrane.applyImpulse(x, z, -Math.abs(impulse), radius);
   }
 
-  /** Drops an enemy in above a point on the arena. */
-  spawn(kind: EnemyKind, x: number, z: number): Enemy {
-    const tuning = kind === 'hopper' ? HOPPER : ROLLER;
+  /**
+   * Drops an enemy in above a point on the arena.
+   *
+   * @param threat how much tougher than standard to make it; see `hardened`
+   */
+  spawn(kind: EnemyKind, x: number, z: number, threat = 0): Enemy {
+    const tuning = hardened(TUNING[kind], threat);
     const y = this.membrane.sample(x, z, this.sample).height + tuning.radius + DROP_HEIGHT;
-    const enemy =
-      kind === 'hopper'
-        ? new Hopper(this.world, tuning, x, y, z)
-        : new Roller(this.world, tuning, x, y, z);
+
+    let enemy: Enemy;
+    const hop = HOPS[kind];
+    if (hop) {
+      const hopper = new Hopper(kind, this.world, tuning, x, y, z);
+      hopper.hop = hop;
+      enemy = hopper;
+    } else {
+      enemy = new Roller(kind, this.world, tuning, x, y, z);
+    }
+
     this.enemies.push(enemy);
     this.balls.push(enemy.ball);
     return enemy;
@@ -92,6 +121,9 @@ export class Simulation {
     // Once the game is lost the ball no longer answers to the keyboard.
     const lost = this.director?.phase === 'lost';
     this.player.update(lost ? this.idle : this.input, this.membrane, SIM_DT);
+    if (this.player.madeWave) this.waveSteps = WAVE_STEPS;
+    this.context.waveLive = this.waveSteps > 0;
+    if (this.waveSteps > 0) this.waveSteps--;
     for (const enemy of this.enemies) enemy.update(this.context);
 
     // Forces are worked out from the state at the start of the step, then the
@@ -127,6 +159,7 @@ export class Simulation {
     this.director?.reset();
     this.ringOuts = 0;
     this.shattered = 0;
+    this.waveSteps = 0;
     this.membrane.reset();
     this.placePlayer();
     this.input = noInput();

@@ -1,4 +1,4 @@
-import type { Phase } from './sim/director';
+import type { Difficulty, Phase } from './sim/director';
 import type { EnemyKind, EnemyState } from './sim/enemy';
 import { createSurfaceSample, type SurfaceSample } from './sim/membrane';
 import type { PlayerInput } from './sim/player';
@@ -21,6 +21,7 @@ export interface PlayerSnapshot {
 export interface EnemySnapshot {
   kind: EnemyKind;
   state: EnemyState;
+  plates: number;
   x: number;
   y: number;
   z: number;
@@ -34,6 +35,9 @@ export interface GameSnapshot {
   lives: number;
   /** Enemies of this round still to arrive. */
   waiting: number;
+  difficulty: Difficulty;
+  /** Plates the boss has left, or null when there is no boss on the arena. */
+  bossPlates: number | null;
 }
 
 /**
@@ -81,9 +85,10 @@ export function installDebugApi(sim: Simulation): () => Partial<PlayerInput> | n
       return { x, y, z, speed, grounded, support, charge, anchored, staggered };
     },
     enemies: () =>
-      sim.enemies.map(({ kind, state, ball, load }) => ({
+      sim.enemies.map(({ kind, state, plates, ball, load }) => ({
         kind,
         state,
+        plates,
         x: ball.x,
         y: ball.y,
         z: ball.z,
@@ -96,6 +101,8 @@ export function installDebugApi(sim: Simulation): () => Partial<PlayerInput> | n
       round: (sim.director?.round ?? 0) + 1,
       lives: sim.director?.lives ?? 0,
       waiting: sim.director?.waiting ?? 0,
+      difficulty: sim.director?.difficulty ?? 'normal',
+      bossPlates: sim.director?.boss(sim)?.plates ?? null,
     }),
     hold: (input) => (forced = input),
     release: () => (forced = null),

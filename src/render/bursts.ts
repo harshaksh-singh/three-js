@@ -5,6 +5,7 @@ const LIFETIME = 0.4;
 interface Burst {
   mesh: THREE.LineSegments<THREE.EdgesGeometry, THREE.LineBasicMaterial>;
   age: number;
+  size: number;
 }
 
 /**
@@ -21,7 +22,8 @@ export class Bursts {
     this.shape = new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(radius, 1));
   }
 
-  spawn(x: number, y: number, z: number): void {
+  /** @param size how big the thing that broke was, relative to a Roller */
+  spawn(x: number, y: number, z: number, size = 1): void {
     const material = new THREE.LineBasicMaterial({
       color: new THREE.Color(3.2, 2.0, 0.9),
       transparent: true,
@@ -31,7 +33,7 @@ export class Bursts {
     const mesh = new THREE.LineSegments(this.shape, material);
     mesh.position.set(x, y, z);
     this.object.add(mesh);
-    this.live.push({ mesh, age: 0 });
+    this.live.push({ mesh, age: 0, size });
   }
 
   update(dt: number): void {
@@ -46,7 +48,7 @@ export class Bursts {
         continue;
       }
       // Fast at first, then easing out.
-      burst.mesh.scale.setScalar(1 + 4 * (1 - (1 - t) * (1 - t)));
+      burst.mesh.scale.setScalar(burst.size * (1 + 4 * (1 - (1 - t) * (1 - t))));
       burst.mesh.material.opacity = 1 - t;
     }
   }

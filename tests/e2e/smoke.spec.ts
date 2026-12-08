@@ -129,7 +129,7 @@ test('the start screen explains the game and Enter begins round one', async ({ p
 
   await page.keyboard.press('Enter');
   await expect(screen).toBeHidden();
-  await expect(page.locator('#round')).toContainText('Round 1 / 8');
+  await expect(page.locator('#round')).toContainText('Round 1 / 20');
   await expect(page.locator('#lives i')).toHaveCount(3);
 
   // The round's first enemy arrives after the intro.
@@ -156,4 +156,57 @@ test('falling off three times ends the game, and Enter starts another', async ({
   const game = await page.evaluate(() => window.taut.game());
   expect(game.lives).toBe(3);
   expect(game.round).toBe(1);
+});
+
+test('P pauses with a notice, and P again resumes', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.taut?.tick() > 10);
+  await page.keyboard.press('Enter');
+
+  const notice = page.locator('#paused');
+  await expect(notice).toBeHidden();
+
+  await page.keyboard.press('KeyP');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('Paused');
+  await expect(notice).toContainText('Press P to resume');
+
+  // Nothing moves while paused.
+  const frozen = await page.evaluate(() => window.taut.tick());
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.taut.tick())).toBe(frozen);
+
+  await page.keyboard.press('KeyP');
+  await expect(notice).toBeHidden();
+  await page.waitForFunction((tick) => window.taut.tick() > tick, frozen);
+});
+
+test('difficulty is chosen on the start screen', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.taut?.tick() > 10);
+  await expect(page.locator('#difficulty .chosen')).toHaveText(/Normal/);
+
+  await page.keyboard.press('Digit1');
+  await expect(page.locator('#difficulty .chosen')).toHaveText(/Easy/);
+  expect((await page.evaluate(() => window.taut.game())).difficulty).toBe('easy');
+
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#lives i')).toHaveCount(5);
+
+  // Once a game is running the choice is locked.
+  await page.keyboard.press('Digit3');
+  expect((await page.evaluate(() => window.taut.game())).difficulty).toBe('easy');
+});
+
+test('a boss shows its name and plates', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.taut?.tick() > 10);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#boss')).toBeHidden();
+
+  await page.evaluate(() => window.taut.spawn('warden', 7, 0));
+  await expect(page.locator('#boss')).toBeVisible();
+  await expect(page.locator('#boss-name')).toHaveText('The Warden');
+  await expect(page.locator('#boss-plates i')).toHaveCount(6);
+  expect((await page.evaluate(() => window.taut.game())).bossPlates).toBe(6);
 });

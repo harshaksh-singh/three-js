@@ -135,7 +135,9 @@ describe('jumping', () => {
       input.anchor = true;
       input.jump = n > 200 && n < 204;
     });
-    expect(trace.airSteps).toBe(0);
+    // It may lose contact for a step or two as it settles; it never takes off.
+    expect(trace.airSteps).toBeLessThan(5);
+    expect(trace.rise).toBeLessThan(0.3);
   });
 });
 

@@ -1,9 +1,8 @@
 import { THE_DRUM } from '../../src/sim/arenas';
 import { SIM_DT } from '../../src/sim/constants';
 import type { Enemy, EnemyKind, EnemyTuning } from '../../src/sim/enemy';
-import { HOPPER } from '../../src/sim/hopper';
 import { drumLayout, type DrumOptions } from '../../src/sim/layout';
-import { ROLLER } from '../../src/sim/roller';
+import { TUNING } from '../../src/sim/kinds';
 import { Simulation } from '../../src/sim/simulation';
 
 export function run(sim: Simulation, seconds: number, eachStep?: (step: number) => void): void {
@@ -32,16 +31,15 @@ export function withEnemy(
   return { sim, enemy: sim.spawn(kind, x, z) };
 }
 
-/** Changes enemy tuning for the length of one test and puts it back afterwards. */
+/** Changes every enemy's tuning for the length of one test and puts it back afterwards. */
 function withTuning<T>(changes: Partial<EnemyTuning>, body: () => T): T {
-  const saved = [ROLLER, HOPPER].map((tuning) => ({ ...tuning }));
-  Object.assign(ROLLER, changes);
-  Object.assign(HOPPER, changes);
+  const all = Object.values(TUNING);
+  const saved = all.map((tuning) => ({ ...tuning }));
+  for (const tuning of all) Object.assign(tuning, changes);
   try {
     return body();
   } finally {
-    Object.assign(ROLLER, saved[0]);
-    Object.assign(HOPPER, saved[1]);
+    all.forEach((tuning, index) => Object.assign(tuning, saved[index]));
   }
 }
 

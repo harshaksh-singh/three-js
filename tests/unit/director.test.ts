@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { THE_DRUM } from '../../src/sim/arenas';
-import { Director, RULES } from '../../src/sim/director';
+import { DIFFICULTY, Director, RULES } from '../../src/sim/director';
+import { hardened } from '../../src/sim/enemy';
+import { ROLLER } from '../../src/sim/kinds';
 import { drumLayout } from '../../src/sim/layout';
 import { ROUNDS, type Round } from '../../src/sim/rounds';
 import { Simulation } from '../../src/sim/simulation';
@@ -160,6 +162,67 @@ describe('rounds', () => {
   });
 });
 
+describe('difficulty', () => {
+  it('raises the threat from the first round to the last', () => {
+    const { director } = game(ROUNDS);
+    expect(director.threat).toBeCloseTo(DIFFICULTY.normal.base, 6);
+    director.round = ROUNDS.length - 1;
+    expect(director.threat).toBeCloseTo(DIFFICULTY.normal.base + DIFFICULTY.normal.growth, 6);
+  });
+
+  it('is harder on hard and gentler on easy, at every round', () => {
+    for (const round of [0, 9, 19]) {
+      const threat = (difficulty: 'easy' | 'normal' | 'hard') => {
+        const { director } = game(ROUNDS);
+        director.difficulty = difficulty;
+        director.round = round;
+        return director.threat;
+      };
+      expect(threat('easy')).toBeLessThan(threat('normal'));
+      expect(threat('normal')).toBeLessThan(threat('hard'));
+    }
+  });
+
+  it('gives more lives on easy', () => {
+    const { director } = game();
+    director.difficulty = 'easy';
+    director.start();
+    expect(director.lives).toBe(DIFFICULTY.easy.lives);
+    expect(DIFFICULTY.easy.lives).toBeGreaterThan(DIFFICULTY.normal.lives);
+  });
+
+  it('makes later enemies quicker and tougher than earlier ones', () => {
+    const late = hardened(ROLLER, 1);
+    expect(late.speed).toBeGreaterThan(ROLLER.speed);
+    expect(late.ramSpeed).toBeGreaterThan(ROLLER.ramSpeed);
+    expect(late.ramWindup).toBeLessThan(ROLLER.ramWindup);
+    expect(late.breakingLoad).toBeGreaterThan(ROLLER.breakingLoad);
+    // Hardening hands back a copy; the standard tuning is untouched.
+    expect(hardened(ROLLER, 0)).toBe(ROLLER);
+    expect(late).not.toBe(ROLLER);
+  });
+
+  it('spawns enemies at the threat of the round they belong to', () => {
+    unbreakable(() => {
+      const { sim, director } = game(ROUNDS);
+      director.round = 15;
+      director.phase = 'intro';
+      run(sim, RULES.introTime + 0.2);
+      expect(sim.enemies.length).toBeGreaterThan(0);
+      expect(sim.enemies[0].tuning.speed).toBeGreaterThan(ROLLER.speed * 1.2);
+    });
+  });
+
+  it('finds the boss while one is on the arena', () => {
+    const { sim, director } = game();
+    expect(director.boss(sim)).toBeNull();
+    sim.spawn('roller', 5, 0);
+    expect(director.boss(sim)).toBeNull();
+    const warden = sim.spawn('warden', -5, 0);
+    expect(director.boss(sim)).toBe(warden);
+  });
+});
+
 describe('lives', () => {
   it('costs a life to fall off during a round, and puts the player back', () => {
     const { sim, director } = game();
@@ -242,15 +305,34 @@ describe('lives', () => {
 });
 
 describe('the campaign', () => {
-  it('has eight rounds that open with Rollers only', () => {
-    expect(ROUNDS).toHaveLength(8);
+  it('has twenty rounds that open with Rollers only', () => {
+    expect(ROUNDS).toHaveLength(20);
     expect(ROUNDS[0].arrivals.every((arrival) => arrival.kind === 'roller')).toBe(true);
-    expect(ROUNDS.some((round) => round.arrivals.some((a) => a.kind === 'hopper'))).toBe(true);
+  });
+
+  it('puts a boss at round ten and another at round twenty, and nowhere else', () => {
+    const bossRounds = ROUNDS.map((round, index) => (round.boss ? index + 1 : 0)).filter(Boolean);
+    expect(bossRounds).toEqual([10, 20]);
+    expect(ROUNDS[9].arrivals[0].kind).toBe('warden');
+    expect(ROUNDS[19].arrivals[0].kind).toBe('tyrant');
+    // Bosses appear only in their own rounds.
+    for (const [index, round] of ROUNDS.entries()) {
+      const bosses = round.arrivals.filter((a) => a.kind === 'warden' || a.kind === 'tyrant');
+      expect(bosses.length).toBe(index === 9 || index === 19 ? 1 : 0);
+    }
+  });
+
+  it('introduces each enemy kind before mixing it with others', () => {
+    const firstSeen = (kind: string) =>
+      ROUNDS.findIndex((round) => round.arrivals.some((arrival) => arrival.kind === kind));
+    expect(firstSeen('roller')).toBe(0);
+    expect(firstSeen('hopper')).toBe(2);
+    expect(firstSeen('brute')).toBe(4);
   });
 
   it('gets bigger as it goes', () => {
     const size = (round: Round) => round.arrivals.reduce((sum, a) => sum + a.count, 0);
-    expect(size(ROUNDS[7])).toBeGreaterThan(size(ROUNDS[0]) * 3);
+    expect(size(ROUNDS[18])).toBeGreaterThan(size(ROUNDS[0]) * 5);
     for (const round of ROUNDS) {
       expect(size(round)).toBeGreaterThan(0);
       expect(round.title.length).toBeGreaterThan(0);
@@ -262,7 +344,7 @@ describe('the campaign', () => {
   });
 
   it('stays stable through a long, busy fight', () => {
-    const { sim, director } = game(ROUNDS.slice(5));
+    const { sim, director } = game(ROUNDS.slice(12));
     director.start();
     run(sim, 60, (n) => {
       const beat = n % 300;

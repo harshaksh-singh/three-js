@@ -224,6 +224,100 @@ body {
   box-shadow: none;
 }
 
+.upgrade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 14%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-transform: uppercase;
+}
+
+.upgrade[hidden] {
+  display: none;
+}
+
+.upgrade h2 {
+  margin: 0;
+  color: var(--warm);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.4em;
+}
+
+.upgrade ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  gap: 14px;
+}
+
+.upgrade li {
+  width: 250px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  background: rgba(3, 7, 16, 0.86);
+}
+
+.upgrade li b {
+  display: inline-block;
+  margin-right: 10px;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--warm);
+  font-weight: 500;
+}
+
+.upgrade li strong {
+  color: #eaf8ff;
+  font-size: 14px;
+  letter-spacing: 0.16em;
+}
+
+.upgrade li p {
+  margin: 10px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+  letter-spacing: 0.05em;
+  text-transform: none;
+}
+
+.scores {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 5px;
+  min-width: 420px;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.scores:empty {
+  display: none;
+}
+
+.scores li {
+  display: grid;
+  grid-template-columns: 26px 90px 1fr 90px;
+  gap: 12px;
+  text-align: left;
+}
+
+.scores li.latest {
+  color: var(--warm);
+}
+
+.scores li span:nth-child(2) {
+  color: #eaf8ff;
+  text-align: right;
+}
+
 .paused {
   position: absolute;
   inset: 0;

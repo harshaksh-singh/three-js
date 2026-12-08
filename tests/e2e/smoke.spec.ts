@@ -274,3 +274,63 @@ test('M switches sound off and on, and the choice is shown', async ({ page }) =>
   await page.keyboard.press('KeyM');
   await expect(page.locator('#sound')).toHaveText('Sound on');
 });
+
+test('clearing a round offers three upgrades, and a number key takes one', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.slamwave?.tick() > 10);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#upgrade')).toBeHidden();
+
+  // Break everything as it arrives until the round gives out.
+  await page.waitForFunction(
+    () => {
+      window.slamwave.breakAll();
+      return window.slamwave.game().phase === 'upgrade';
+    },
+    null,
+    { timeout: 50_000 },
+  );
+
+  const panel = page.locator('#upgrade');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('li')).toHaveCount(3);
+  expect((await page.evaluate(() => window.slamwave.game())).score).toBeGreaterThan(0);
+
+  await page.keyboard.press('Digit2');
+  await expect(panel).toBeHidden();
+  await expect(page.locator('#round')).toContainText('Round 2 / 20');
+});
+
+test('a finished game goes on the high-score table and is still there after a reload', async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await page.goto('/');
+  await page.waitForFunction(() => window.slamwave?.tick() > 10);
+  await page.evaluate(() => localStorage.removeItem('slamwave.scores'));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.slamwave.game().phase === 'fight');
+
+  // Score something, then lose every life.
+  await page.waitForFunction(() => window.slamwave.enemies().length > 0);
+  await page.evaluate(() => window.slamwave.breakAll());
+  await page.waitForFunction(() => window.slamwave.game().score > 0);
+
+  await page.evaluate(() => window.slamwave.hold({ moveX: 1, moveZ: 0 }));
+  await page.waitForFunction(() => window.slamwave.game().phase === 'lost', null, {
+    timeout: 140_000,
+  });
+  await page.evaluate(() => window.slamwave.release());
+
+  // Read the score only now: enemies that chased the ball over the edge added to it.
+  const score = (await page.evaluate(() => window.slamwave.game())).score;
+  const rows = page.locator('#scores li');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText(String(score));
+  await expect(rows.first()).toHaveClass(/latest/);
+
+  await page.reload();
+  await page.waitForFunction(() => window.slamwave?.tick() > 10);
+  await expect(page.locator('#scores li')).toHaveCount(1);
+  await expect(page.locator('#scores li').first()).toContainText(String(score));
+});

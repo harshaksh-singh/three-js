@@ -36,6 +36,9 @@ export interface GameSnapshot {
   lives: number;
   waiting: number;
   difficulty: Difficulty;
+  score: number;
+  /** Upgrades on offer, while one is being chosen. */
+  choices: string[];
   /** Null when there is no boss on the arena. */
   bossPlates: number | null;
 }
@@ -64,6 +67,8 @@ export interface DebugApi {
   spawn(kind: EnemyKind, x: number, z: number): void;
   score(): { shattered: number; ringOuts: number; falls: number };
   game(): GameSnapshot;
+  /** Breaks every enemy on the arena at once. */
+  breakAll(): void;
   audio(): AudioSnapshot;
   perf(): PerfSnapshot;
   /** Overrides the keyboard until `release()` is called. */
@@ -114,8 +119,13 @@ export function installDebugApi(
       lives: sim.director?.lives ?? 0,
       waiting: sim.director?.waiting ?? 0,
       difficulty: sim.director?.difficulty ?? 'normal',
+      score: sim.director?.score ?? 0,
+      choices: [...(sim.director?.choices ?? [])],
       bossPlates: sim.director?.boss(sim)?.plates ?? null,
     }),
+    breakAll: () => {
+      for (const enemy of sim.enemies) enemy.broken = true;
+    },
     audio: () => audio.snapshot(),
     perf,
     hold: (input) => (forced = input),

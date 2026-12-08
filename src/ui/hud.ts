@@ -2,6 +2,8 @@ import type { Director, Phase } from '../sim/director';
 import type { EnemyKind } from '../sim/enemy';
 import { PLAYER } from '../sim/player';
 import type { Simulation } from '../sim/simulation';
+import { UPGRADES } from '../sim/upgrades';
+import type { ScoreEntry } from './scores';
 
 // Seconds. Matches the animation in the stylesheet.
 const BANNER_TIME = 2.4;
@@ -53,6 +55,11 @@ export class Hud {
   private readonly help = byId('help');
   private readonly difficulty = byId('difficulty');
   private readonly sound = byId('sound');
+  private readonly score = byId('stat-score');
+  private readonly upgrade = byId('upgrade');
+  private readonly upgradeList = byId('upgrade-list');
+  private readonly scores = byId('scores');
+  private shownChoices = '';
 
   private shownEnergy = -1;
   private shownDifficulty = '';
@@ -62,10 +69,14 @@ export class Hud {
 
   update(sim: Simulation, director: Director, dt: number): void {
     const phase = director.phase;
-    const playing = phase === 'intro' || phase === 'fight' || phase === 'cleared';
+    const playing =
+      phase === 'intro' || phase === 'fight' || phase === 'cleared' || phase === 'upgrade';
     const round = director.rounds[director.round];
 
-    setPips(this.lives, director.startingLives, director.lives);
+    // An upgrade can take lives above what the game started with.
+    setPips(this.lives, Math.max(director.startingLives, director.lives), director.lives);
+    setText(this.score, String(director.score));
+    this.showChoices(director);
 
     // Red when there is not enough left for even a tap of a stomp.
     const energy = Math.round(sim.player.energy * 200) / 200;
@@ -119,6 +130,28 @@ export class Hud {
     }
   }
 
+  /** Fills in the high-score table. `latest` marks the row just set, if any. */
+  showScores(table: readonly ScoreEntry[], latest: number | null): void {
+    this.scores.replaceChildren(
+      ...table.map((entry, index) => {
+        const row = document.createElement('li');
+        if (index === latest) row.className = 'latest';
+        const reached = entry.won ? 'cleared' : `round ${entry.round}`;
+        for (const text of [
+          `${index + 1}`,
+          `${entry.score}`,
+          `${entry.difficulty} · ${reached}`,
+          entry.date,
+        ]) {
+          const cell = document.createElement('span');
+          cell.textContent = text;
+          row.append(cell);
+        }
+        return row;
+      }),
+    );
+  }
+
   setMuted(muted: boolean): void {
     this.sound.textContent = muted ? 'Sound off' : 'Sound on';
     this.sound.classList.toggle('off', muted);
@@ -126,6 +159,31 @@ export class Hud {
 
   setPaused(paused: boolean): void {
     this.paused.hidden = !paused;
+  }
+
+  private showChoices(director: Director): void {
+    const offered = director.phase === 'upgrade';
+    if (this.upgrade.hidden === offered) this.upgrade.hidden = !offered;
+
+    const key = offered ? director.choices.join() : '';
+    if (key === this.shownChoices) return;
+    this.shownChoices = key;
+    this.upgradeList.replaceChildren(
+      ...director.choices.map((id, index) => {
+        const upgrade = UPGRADES.find((candidate) => candidate.id === id)!;
+        const card = document.createElement('li');
+        const number = document.createElement('b');
+        number.textContent = String(index + 1);
+        const name = document.createElement('strong');
+        const level = director.levels[id];
+        name.textContent =
+          upgrade.max > 1 ? `${upgrade.name} ${level + 1}/${upgrade.max}` : upgrade.name;
+        const text = document.createElement('p');
+        text.textContent = upgrade.text;
+        card.append(number, name, text);
+        return card;
+      }),
+    );
   }
 
   private announce(title: string, detail: string): void {
@@ -152,7 +210,7 @@ export class Hud {
     this.help.hidden = phase !== 'ready';
     if (!visible) return;
 
-    const tally = `${sim.shattered} broken · ${sim.ringOuts} knocked off`;
+    const tally = `Score ${director.score}. ${sim.shattered} broken · ${sim.ringOuts} knocked off`;
     if (phase === 'ready') {
       this.screenTitle.textContent = 'SLAMWAVE';
       this.screenText.textContent =

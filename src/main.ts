@@ -27,6 +27,7 @@ import { ROLLER, TUNING } from './sim/kinds';
 import { ROUNDS } from './sim/rounds';
 import { Simulation } from './sim/simulation';
 import { Hud } from './ui/hud';
+import { insertScore, loadScores, saveScores } from './ui/scores';
 import './styles.css';
 
 const DIFFICULTY_KEYS: Record<string, Difficulty> = {
@@ -105,6 +106,20 @@ async function start(): Promise<void> {
   window.addEventListener('keydown', unlockAudio, { capture: true });
   window.addEventListener('pointerdown', unlockAudio, { capture: true });
   hud.setMuted(audio.muted);
+  hud.showScores(loadScores(localStorage), null);
+
+  /** Puts a finished game on the high-score table. */
+  function recordScore(): void {
+    const result = insertScore(loadScores(localStorage), {
+      score: director.score,
+      round: director.round + 1,
+      difficulty: director.difficulty,
+      won: director.phase === 'won',
+      date: new Date().toISOString().slice(0, 10),
+    });
+    saveScores(localStorage, result.table);
+    hud.showScores(result.table, result.rank);
+  }
 
   const pointer = { x: 0, y: 0, inside: false };
   const hit = new THREE.Vector3();
@@ -159,9 +174,14 @@ async function start(): Promise<void> {
       case 'Digit1':
       case 'Digit2':
       case 'Digit3':
-        // Difficulty can only be changed between games.
-        if (director.phase !== 'ready' && !director.over) return;
-        director.difficulty = DIFFICULTY_KEYS[event.code];
+        // Between rounds the number keys pick an upgrade; between games, the difficulty.
+        if (director.phase === 'upgrade') {
+          if (!director.choose(Number(event.code.slice(-1)) - 1)) return;
+        } else if (director.phase === 'ready' || director.over) {
+          director.difficulty = DIFFICULTY_KEYS[event.code];
+        } else {
+          return;
+        }
         audio.playCue('select');
         break;
       case 'KeyR':
@@ -216,6 +236,7 @@ async function start(): Promise<void> {
     const bossRound = director.rounds[director.round].boss === true;
     const cue = cueForPhase(lastPhase, director.phase, bossRound);
     if (cue) audio.playCue(cue);
+    if (director.over && lastPhase !== director.phase) recordScore();
     lastPhase = director.phase;
     audio.setMood(moodFor(director.phase, bossRound));
     audio.setCharge(sim.player.charge);

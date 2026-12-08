@@ -29,6 +29,11 @@
 
       <div class="banner" id="banner"></div>
 
+      <section class="upgrade" id="upgrade" hidden>
+        <h2>Choose an upgrade</h2>
+        <ol id="upgrade-list"></ol>
+      </section>
+
       <div class="paused" id="paused" hidden>
         <strong>Paused</strong>
         <span>Press P to resume</span>
@@ -49,10 +54,15 @@
           <span data-level="normal"><b>2</b>Normal</span>
           <span data-level="hard"><b>3</b>Hard</span>
         </p>
+        <ol class="scores" id="scores"></ol>
         <p class="prompt" id="screen-prompt"></p>
       </section>
 
       <dl class="stats">
+        <div>
+          <dt>Score</dt>
+          <dd id="stat-score">0</dd>
+        </div>
         <div>
           <dt>Broken</dt>
           <dd id="stat-broken">0</dd>

@@ -67,6 +67,7 @@ export class Hopper extends Enemy {
       if (this.cooldown > 0) this.cooldown--;
       if (this.armed && this.cooldown === 0 && this.ball.grounded && this.waveComing(context)) {
         this.airborne = true;
+        this.cues.push('hop');
         this.pushLeft = this.hop.pushSteps;
         this.pushOff(context);
       }

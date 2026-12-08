@@ -183,6 +183,10 @@ body {
   }
 }
 
+#sound.off {
+  color: #ff4d6d;
+}
+
 .boss {
   position: absolute;
   top: 62px;

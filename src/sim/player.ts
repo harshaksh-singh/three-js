@@ -17,6 +17,15 @@ export function noInput(): PlayerInput {
   return { moveX: 0, moveZ: 0, jump: false, stomp: false, anchor: false };
 }
 
+/** Something the player did this step that is worth reporting. */
+export type PlayerCue =
+  | { type: 'slam'; strength: number }
+  | { type: 'jump' }
+  | { type: 'dive' }
+  | { type: 'land'; strength: number }
+  | { type: 'anchor'; on: boolean }
+  | { type: 'hit' };
+
 export const PLAYER = {
   radius: 0.6,
   mass: 60,
@@ -102,6 +111,8 @@ export class Player {
    * floor: a stomp, a jump's push-off, or a landing after real time in the air.
    */
   madeWave = false;
+  /** What it has done this step that is worth reporting. The simulation empties this. */
+  readonly cues: PlayerCue[] = [];
   anchored = false;
 
   private jumpWasHeld = false;
@@ -113,6 +124,7 @@ export class Player {
   private staggerSteps = 0;
   private shieldSteps = 0;
   private stepsInAir = 0;
+  private fallSpeed = 0;
   private anchorSpent = false;
 
   constructor(world: RAPIER.World, x: number, z: number) {
@@ -145,6 +157,7 @@ export class Player {
     if (this.anchored || this.shielded) return;
     this.staggerSteps = Math.max(this.staggerSteps, Math.round(seconds * SIM_HZ));
     this.charge = 0;
+    this.cues.push({ type: 'hit' });
   }
 
   /** Call once per step, before contacts are worked out. */
@@ -155,7 +168,11 @@ export class Player {
 
     // Coming down after a proper flight hits the floor as hard as a stomp does.
     this.madeWave = ball.grounded && this.stepsInAir > PLAYER.flightSteps;
+    if (this.madeWave) {
+      this.cues.push({ type: 'land', strength: Math.min(1, Math.abs(this.fallSpeed) / 11) });
+    }
     this.stepsInAir = ball.airSteps;
+    if (!ball.grounded) this.fallSpeed = ball.vy;
 
     // Weight only changes while the ball is on the floor. Getting heavier in
     // mid-air would hand it momentum it never earned.
@@ -168,6 +185,7 @@ export class Player {
     const wantAnchor = input.anchor && !this.anchorSpent;
     if (wantAnchor !== this.anchored && supported) {
       this.anchored = wantAnchor;
+      this.cues.push({ type: 'anchor', on: wantAnchor });
       ball.setMass(this.anchored ? PLAYER.anchoredMass : PLAYER.mass);
     }
 
@@ -263,6 +281,7 @@ export class Player {
 
   private startJump(): void {
     this.madeWave = true;
+    this.cues.push({ type: 'jump' });
     this.pushSteps = PLAYER.jumpPushSteps;
     this.jumpBuffer = 0;
     this.jumpCooldown = PLAYER.jumpCooldown;
@@ -281,6 +300,7 @@ export class Player {
   private slam(): void {
     const { min, max } = PLAYER.slamImpulse;
     this.madeWave = true;
+    this.cues.push({ type: 'slam', strength: this.charge });
     this.ball.kick(0, -(min + (max - min) * this.charge), 0);
     this.energy -= PLAYER.stompBase + PLAYER.stompPerCharge * this.charge;
   }
@@ -292,5 +312,6 @@ export class Player {
     ball.kick(0, (target - ball.vy) * ball.mass, 0);
     this.dived = true;
     this.energy -= PLAYER.diveCost;
+    this.cues.push({ type: 'dive' });
   }
 }

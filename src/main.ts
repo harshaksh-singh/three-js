@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { cueForPhase, moodFor, panFor } from './audio/cues';
+import { AudioEngine } from './audio/engine';
 import { FixedStepper } from './core/fixedStepper';
 import { installDebugApi } from './debugApi';
 import { Controls } from './input/controls';
@@ -11,7 +13,7 @@ import { MembraneView } from './render/membraneView';
 import { Stage } from './render/stage';
 import { THE_DRUM } from './sim/arenas';
 import { SIM_DT } from './sim/constants';
-import { Director, type Difficulty } from './sim/director';
+import { Director, type Difficulty, type Phase } from './sim/director';
 import type { Enemy } from './sim/enemy';
 import { Hopper } from './sim/hopper';
 import { drumLayout } from './sim/layout';
@@ -73,7 +75,14 @@ async function start(): Promise<void> {
   const picker = new SurfacePicker(stage.camera, canvas, sim.membrane);
   const inspector = new FieldInspector(hudRoot, sim.membrane);
   const stepper = new FixedStepper(SIM_DT);
-  const forcedInput = installDebugApi(sim);
+  const audio = new AudioEngine();
+  const forcedInput = installDebugApi(sim, audio);
+
+  // Browsers only let sound start from a key press or a click.
+  const unlockAudio = (): void => audio.unlock();
+  window.addEventListener('keydown', unlockAudio, { capture: true });
+  window.addEventListener('pointerdown', unlockAudio, { capture: true });
+  hud.setMuted(audio.muted);
 
   const pointer = { x: 0, y: 0, inside: false };
   const hit = new THREE.Vector3();
@@ -81,6 +90,7 @@ async function start(): Promise<void> {
   const probe = createSurfaceSample();
   const ground = createSurfaceSample();
   let paused = false;
+  let lastPhase: Phase | null = null;
   let stepMs = 0;
   let previous = performance.now();
 
@@ -105,6 +115,11 @@ async function start(): Promise<void> {
         } else {
           return;
         }
+        audio.playCue('select');
+        break;
+      case 'KeyM':
+        audio.toggleMute();
+        hud.setMuted(audio.muted);
         break;
       case 'F2':
       case 'Backquote':
@@ -117,6 +132,8 @@ async function start(): Promise<void> {
       case 'KeyP':
         paused = !paused;
         hud.setPaused(paused);
+        audio.playCue(paused ? 'pause' : 'resume');
+        audio.setPaused(paused);
         stepper.reset();
         break;
       case 'Digit1':
@@ -125,11 +142,13 @@ async function start(): Promise<void> {
         // Difficulty can only be changed between games.
         if (director.phase !== 'ready' && !director.over) return;
         director.difficulty = DIFFICULTY_KEYS[event.code];
+        audio.playCue('select');
         break;
       case 'KeyR':
         sim.reset();
         paused = false;
         hud.setPaused(false);
+        audio.setPaused(false);
         break;
       default:
         return;
@@ -153,6 +172,18 @@ async function start(): Promise<void> {
       const cost = (performance.now() - before) / steps;
       stepMs += (cost - stepMs) * 0.05;
     }
+
+    // Sound: one effect per thing that happened, placed left or right by where it was.
+    for (const event of sim.drainEvents()) {
+      audio.playEvent(event, panFor(event.x, event.z, heading, THE_DRUM.radius));
+    }
+    const bossRound = director.rounds[director.round].boss === true;
+    const cue = cueForPhase(lastPhase, director.phase, bossRound);
+    if (cue) audio.playCue(cue);
+    lastPhase = director.phase;
+    audio.setMood(moodFor(director.phase, bossRound));
+    audio.setCharge(sim.player.charge);
+    audio.setRumble(sim.membrane.energy().total);
 
     const ball = sim.player.ball;
     const inPlay = director.phase !== 'lost';

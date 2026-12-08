@@ -3,6 +3,7 @@ import { GRAVITY, SIM_DT, SIM_HZ } from './constants';
 import { pressOnMembrane } from './contact';
 import type { Director } from './director';
 import { DROP_HEIGHT, hardened, type Enemy, type EnemyContext, type EnemyKind } from './enemy';
+import { EVENT_LIMIT, type SimEvent } from './events';
 import { Hopper } from './hopper';
 import { HOPS, TUNING } from './kinds';
 import type { ArenaLayout } from './layout';
@@ -46,6 +47,7 @@ export class Simulation {
   shattered = 0;
 
   private readonly balls: Ball[] = [];
+  private events: SimEvent[] = [];
   private readonly sample = createSurfaceSample();
   private readonly context: EnemyContext;
   private readonly idle = noInput();
@@ -67,6 +69,16 @@ export class Simulation {
       sample: createSurfaceSample(),
       waveLive: false,
     };
+  }
+
+  /**
+   * Hands over everything that has happened since the last call, oldest
+   * first, and forgets it. Sound and effects are driven from this.
+   */
+  drainEvents(): SimEvent[] {
+    const events = this.events;
+    this.events = [];
+    return events;
   }
 
   /** True while a shockwave the player made is still crossing the arena. */
@@ -112,6 +124,7 @@ export class Simulation {
 
     this.enemies.push(enemy);
     this.balls.push(enemy.ball);
+    this.report({ type: 'spawn', x, z, kind });
     return enemy;
   }
 
@@ -131,6 +144,7 @@ export class Simulation {
     // the push the other side gave.
     for (const ball of this.balls) pressOnMembrane(ball, this.membrane, this.sample);
     for (const enemy of this.enemies) enemy.feel();
+    this.collectCues();
     this.membrane.step();
     for (const ball of this.balls) ball.pushForces(SIM_DT);
     this.world.step();
@@ -138,17 +152,21 @@ export class Simulation {
 
     if (this.player.ball.y < FALL_LIMIT) {
       this.falls++;
+      this.report({ type: 'fall', x: this.player.ball.x, z: this.player.ball.z });
       if (this.director?.playerFell() ?? true) this.placePlayer();
       else this.parkPlayer();
     }
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const enemy = this.enemies[i];
+      const { x, z } = enemy.ball;
       if (enemy.broken) {
         this.removeEnemy(i);
         this.shattered++;
+        this.report({ type: 'shatter', x, z, kind: enemy.kind });
       } else if (enemy.ball.y < FALL_LIMIT) {
         this.removeEnemy(i);
         this.ringOuts++;
+        this.report({ type: 'ringout', x, z, kind: enemy.kind });
       }
     }
     this.tick++;
@@ -160,6 +178,7 @@ export class Simulation {
     this.ringOuts = 0;
     this.shattered = 0;
     this.waveSteps = 0;
+    this.events = [];
     this.membrane.reset();
     this.placePlayer();
     this.input = noInput();
@@ -170,6 +189,25 @@ export class Simulation {
   /** Frees the engine's memory. The simulation cannot be used afterwards. */
   dispose(): void {
     this.world.free();
+  }
+
+  private report(event: SimEvent): void {
+    this.events.push(event);
+    if (this.events.length > EVENT_LIMIT) this.events.shift();
+  }
+
+  /** Turns what the player and the enemies did this step into events. */
+  private collectCues(): void {
+    const { x, z } = this.player.ball;
+    for (const cue of this.player.cues) this.report({ ...cue, x, z });
+    this.player.cues.length = 0;
+
+    for (const enemy of this.enemies) {
+      for (const type of enemy.cues) {
+        this.report({ type, x: enemy.ball.x, z: enemy.ball.z, kind: enemy.kind });
+      }
+      enemy.cues.length = 0;
+    }
   }
 
   private removeEnemy(index: number): void {

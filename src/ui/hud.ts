@@ -47,6 +47,7 @@ export class Hud {
   private readonly screenPrompt = byId('screen-prompt');
   private readonly help = byId('help');
   private readonly difficulty = byId('difficulty');
+  private readonly sound = byId('sound');
 
   private lastPhase: Phase | null = null;
   private lastLives = 0;
@@ -101,6 +102,12 @@ export class Hud {
       this.bannerLeft -= dt;
       if (this.bannerLeft <= 0) this.banner.classList.remove('shown');
     }
+  }
+
+  /** Shows whether sound is switched off. */
+  setMuted(muted: boolean): void {
+    this.sound.textContent = muted ? 'Sound off' : 'Sound on';
+    this.sound.classList.toggle('off', muted);
   }
 
   /** Shows or hides the notice that the game is paused. */

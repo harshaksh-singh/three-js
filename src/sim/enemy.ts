@@ -46,6 +46,9 @@ export interface EnemyTuning {
   stagger: number;
 }
 
+/** A moment in an enemy's behaviour worth reporting. The simulation turns these into events. */
+export type EnemyCue = 'windup' | 'dash' | 'hop' | 'crack';
+
 /** What an enemy can see of the world when it decides what to do. */
 export interface EnemyContext {
   player: Player;
@@ -119,6 +122,8 @@ export class Enemy {
   /** Set once its last plate has gone. The simulation removes it at the end of the step. */
   broken = false;
   state: EnemyState = 'chase';
+  /** What it has done this step that is worth reporting. The simulation empties this. */
+  readonly cues: EnemyCue[] = [];
 
   protected age = 0;
   private timer = 0;
@@ -176,8 +181,10 @@ export class Enemy {
       case 'chase':
         if (!ball.grounded) break;
         this.drive((dx / distance) * this.tuning.speed, (dz / distance) * this.tuning.speed);
-        if (this.armed && distance < this.tuning.ramRange)
+        if (this.armed && distance < this.tuning.ramRange) {
           this.enter('windup', this.tuning.ramWindup);
+          this.cues.push('windup');
+        }
         break;
 
       case 'windup':
@@ -192,6 +199,7 @@ export class Enemy {
           );
           this.ramLanded = false;
           this.enter('dash', this.tuning.ramTime);
+          this.cues.push('dash');
         }
         break;
 
@@ -247,6 +255,7 @@ export class Enemy {
       this.plates--;
       this.guard = Math.round(this.tuning.guard * SIM_HZ);
       if (this.plates <= 0) this.broken = true;
+      else this.cues.push('crack');
     }
   }
 

@@ -210,3 +210,63 @@ test('a boss shows its name and plates', async ({ page }) => {
   await expect(page.locator('#boss-plates i')).toHaveCount(6);
   expect((await page.evaluate(() => window.taut.game())).bossPlates).toBe(6);
 });
+
+test('sound starts on the first key press and follows the game', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.taut?.tick() > 10);
+
+  // Nothing may play before the player has pressed something.
+  expect((await page.evaluate(() => window.taut.audio())).running).toBe(false);
+
+  await page.keyboard.press('KeyM');
+  await page.keyboard.press('KeyM');
+  await page.waitForFunction(() => window.taut.audio().running);
+  expect((await page.evaluate(() => window.taut.audio())).mood).toBe('menu');
+
+  // The music is being scheduled.
+  const before = (await page.evaluate(() => window.taut.audio())).steps;
+  await page.waitForFunction((steps) => window.taut.audio().steps > steps + 4, before);
+
+  // Starting a game changes the music and announces the round.
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.taut.audio().mood === 'fight');
+  expect((await page.evaluate(() => window.taut.audio())).played.round).toBe(1);
+
+  // A stomp is heard.
+  await page.keyboard.down('KeyF');
+  await page.waitForFunction(() => window.taut.player().charge > 0.4);
+  await page.keyboard.up('KeyF');
+  await page.waitForFunction(() => (window.taut.audio().played.slam ?? 0) > 0);
+
+  // And it really comes out: there is signal, and it is nowhere near clipping.
+  await page.waitForFunction(() => window.taut.audio().peak > 0.05);
+  expect((await page.evaluate(() => window.taut.audio())).peak).toBeLessThan(0.95);
+});
+
+test('a quick tap of the jump key is not missed', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.taut?.tick() > 60);
+  const restY = (await page.evaluate(() => window.taut.player())).y;
+
+  // Pressed and released at once, faster than one frame.
+  await page.keyboard.press('Space');
+  await page.waitForFunction((from) => window.taut.player().y > from + 0.5, restY);
+});
+
+test('M switches sound off and on, and the choice is shown', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.taut?.tick() > 10);
+  await expect(page.locator('#sound')).toHaveText('Sound on');
+
+  await page.keyboard.press('KeyM');
+  await expect(page.locator('#sound')).toHaveText('Sound off');
+  expect((await page.evaluate(() => window.taut.audio())).muted).toBe(true);
+
+  // The choice is remembered when the page is loaded again.
+  await page.reload();
+  await page.waitForFunction(() => window.taut?.tick() > 10);
+  await expect(page.locator('#sound')).toHaveText('Sound off');
+
+  await page.keyboard.press('KeyM');
+  await expect(page.locator('#sound')).toHaveText('Sound on');
+});

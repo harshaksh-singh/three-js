@@ -1,3 +1,4 @@
+import type { AudioEngine, AudioSnapshot } from './audio/engine';
 import type { Difficulty, Phase } from './sim/director';
 import type { EnemyKind, EnemyState } from './sim/enemy';
 import { createSurfaceSample, type SurfaceSample } from './sim/membrane';
@@ -55,6 +56,7 @@ export interface DebugApi {
   spawn(kind: EnemyKind, x: number, z: number): void;
   score(): { shattered: number; ringOuts: number; falls: number };
   game(): GameSnapshot;
+  audio(): AudioSnapshot;
   /** Overrides the keyboard until `release()` is called. */
   hold(input: Partial<PlayerInput>): void;
   release(): void;
@@ -70,7 +72,10 @@ declare global {
  * @returns a function that gives the input forced through `hold`, or null
  *   while the keyboard is in charge
  */
-export function installDebugApi(sim: Simulation): () => Partial<PlayerInput> | null {
+export function installDebugApi(
+  sim: Simulation,
+  audio: AudioEngine,
+): () => Partial<PlayerInput> | null {
   let forced: Partial<PlayerInput> | null = null;
 
   window.taut = {
@@ -104,6 +109,7 @@ export function installDebugApi(sim: Simulation): () => Partial<PlayerInput> | n
       difficulty: sim.director?.difficulty ?? 'normal',
       bossPlates: sim.director?.boss(sim)?.plates ?? null,
     }),
+    audio: () => audio.snapshot(),
     hold: (input) => (forced = input),
     release: () => (forced = null),
   };

@@ -11,6 +11,8 @@ const ANCHOR = ['ShiftLeft', 'ShiftRight'];
 /** Tracks which keys are down and turns them into what the player is asking for. */
 export class Controls {
   private readonly held = new Set<string>();
+  /** Keys pressed since the last read, kept so a tap shorter than a frame still counts. */
+  private readonly tapped = new Set<string>();
   private mouseStomp = false;
 
   /** @param surface the element that takes mouse clicks for stomping */
@@ -24,6 +26,7 @@ export class Controls {
 
     window.addEventListener('keydown', (event) => {
       this.held.add(event.code);
+      this.tapped.add(event.code);
       // Stop the arrow keys and space from scrolling the page.
       if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
     });
@@ -31,6 +34,7 @@ export class Controls {
     // A key released while the window is elsewhere would otherwise stay "down" forever.
     window.addEventListener('blur', () => {
       this.held.clear();
+      this.tapped.clear();
       this.mouseStomp = false;
     });
   }
@@ -52,6 +56,7 @@ export class Controls {
     out.jump = this.any(JUMP);
     out.stomp = this.mouseStomp || this.any(STOMP);
     out.anchor = this.any(ANCHOR);
+    this.tapped.clear();
   }
 
   private axis(positive: string[], negative: string[]): number {
@@ -59,6 +64,6 @@ export class Controls {
   }
 
   private any(codes: string[]): boolean {
-    return codes.some((code) => this.held.has(code));
+    return codes.some((code) => this.held.has(code) || this.tapped.has(code));
   }
 }

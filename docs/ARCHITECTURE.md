@@ -24,14 +24,15 @@ anything, and the game would be lying to them. So the code is split along that l
 
 | Folder    | Responsibility                                       | May import                   |
 | --------- | ---------------------------------------------------- | ---------------------------- |
-| `sim/`    | Game state and how it changes                        | nothing outside `sim/`       |
+| `sim/`    | Game state and how it changes                        | the Rapier physics engine    |
 | `core/`   | Timing that is independent of both sim and rendering | nothing                      |
 | `render/` | Turning sim state into pictures                      | `sim/` (read only), Three.js |
 | `input/`  | Turning mouse and keyboard into sim-space intentions | `sim/` (read only), Three.js |
 | `main.ts` | Creating the pieces and running the loop             | everything                   |
 
-`sim/` has no Three.js and no DOM in it. That is what lets the unit tests run the real solver
-in plain Node, with no browser and no mocks.
+`sim/` has no Three.js and no DOM in it; its only outside dependency is the Rapier physics
+engine. That is what lets the unit tests run the real simulation in plain Node, with no
+browser and no mocks.
 
 ## The frame
 
@@ -90,42 +91,97 @@ step that is a constant, so it is checked once when a membrane is built. See
 use it to drive the simulation and read results without depending on pixel positions. It is
 also handy in the console.
 
-## Planned: bodies and the physics engine
+## Bodies and the physics engine
 
-The next milestone adds things that stand on the floor. The plan is a hybrid:
+Things that stand on the floor are handled by a hybrid of this project's code and Rapier.
 
-| Part                                      | Handled by            |
-| ----------------------------------------- | --------------------- |
-| The membrane                              | this project's solver |
-| Contact between a body and the membrane   | custom code           |
-| Body against body, props, walls, triggers | Rapier                |
+| Part                                    | Handled by                      |
+| --------------------------------------- | ------------------------------- |
+| The membrane                            | the solver in `sim/membrane.ts` |
+| Contact between a ball and the membrane | `sim/contact.ts`                |
+| Gravity, ball against ball              | Rapier                          |
 
-Rapier offers a heightfield collider, and using it for the floor was considered and rejected:
+Rapier's world has no floor in it. It offers a heightfield collider, and using that for the
+floor was considered and rejected:
 
 - Its heights cannot be edited in place, so it would have to be rebuilt every step.
 - A static collider has no surface velocity. A floor that rises under an enemy would lift it
   but never _throw_ it, and throwing things is the game.
 
-Instead each body will sample the floor under it, receive a spring-and-damper contact force
-from the surface height and speed, and push back on the membrane with the opposite force
-through `applyForce` / `applyImpulse`. Rapier then resolves everything bodies do to each
-other. The planned step order:
+### Contact
 
-1. Read input, queue stomps.
-2. For each body: sample the floor, compute contact and friction forces, apply to the body.
-3. Apply the opposite forces to the membrane.
-4. Step the membrane.
-5. Step Rapier.
-6. Run game rules.
+Each step, every ball samples the membrane directly under it: height, vertical speed and
+slope. If the ball overlaps the surface, the surface pushes it along its normal like a stiff,
+slightly lossy spring:
 
-Rapier is not a dependency yet. It will be added when there is something for it to do.
+```
+push = stiffness · depth + damping · closing speed        (never negative)
+```
+
+- The ball gets `push` along the surface normal. On a slope that has a sideways part, which
+  is what rolls balls into dents. On a rising surface it is large, which is what throws them.
+- The membrane gets the vertical part of the same push back, spread over the ball's footprint
+  with `applyForce`. That is what makes a dent under weight and a wave from a landing.
+- The push is never negative. If the surface drops away faster than the ball falls, there is
+  no contact and the ball is simply in the air.
+
+The stiffness is a compromise. The patch of membrane under a ball weighs only a few
+kilograms, so a very stiff contact would be unstable at 120 steps per second; the chosen
+value lets a 60 kg ball rest about 2 cm deep.
+
+### Step order
+
+```
+1. Spawner may drop in a new enemy.
+2. Player and enemies decide what forces they want (steering, jump push, stomp kick).
+3. Contact: each ball and the membrane exchange their push.
+4. Enemies read the push they just received and may break.
+5. Membrane steps.
+6. Balls hand their collected forces to Rapier; Rapier steps.
+7. Positions and velocities are read back; fallen and broken things are removed.
+```
+
+Forces are always computed from the state at the start of the step and then applied to both
+sides, so each side receives exactly what the other gave.
+
+### Player moves are physics, not effects
+
+| Move   | What the code does                                            | Where the wave comes from           |
+| ------ | ------------------------------------------------------------- | ----------------------------------- |
+| Roll   | Force towards a wanted velocity                               | The moving weight                   |
+| Jump   | Pushes the ball up and the floor down, equally, over 12 steps | The push-off, then the landing      |
+| Stomp  | Kicks the ball downwards. Nothing is applied to the floor     | Contact, as the ball drives into it |
+| Dive   | Sets a downward speed in mid-air                              | Contact on landing                  |
+| Anchor | Doubles the ball's mass while it is on the floor              | The heavier load                    |
+
+A stomp and a landing therefore share one code path, and nothing the player does writes a
+wave into the membrane directly.
+
+### How enemies break
+
+Every ball knows how hard the floor is pushing on it. A Roller divides that by its own weight
+to get a load in g, smooths it over a few steps and breaks above a limit (3 g). Measured
+loads from a full stomp, by distance from the player:
+
+| Distance | 2 m | 3 m | 4 m | 6 m | 8 m | 11 m |
+| -------- | --- | --- | --- | --- | --- | ---- |
+| Load (g) | 4.5 | 3.5 | 2.9 | 2.2 | 2.0 | 1.7  |
+
+So one full stomp reaches about four metres, and nothing in the code says so; the number
+falls out of the wave. Tougher enemies will simply have a higher limit, which one wave cannot
+reach at any range and two meeting waves can.
+
+What waves do _not_ do well is carry things sideways. A ball rides up and over a passing wave
+and ends up almost where it started; even a full stomp at two metres shoves a Roller only
+about a metre. Ring-outs come from ramming and from enemies caught near the rim, not from
+waves sweeping the arena.
 
 ## Testing
 
-| Level      | Tool                         | What it covers                                                                                      |
-| ---------- | ---------------------------- | --------------------------------------------------------------------------------------------------- |
-| Unit       | Vitest                       | The solver against known physics; layouts; the fixed-step loop                                      |
-| End to end | Playwright                   | The built game boots in Chromium, simulates, reacts to a stomp, shows the inspector, logs no errors |
-| Static     | TypeScript, ESLint, Prettier | Types, lint rules, formatting                                                                       |
+| Level      | Tool                         | What it covers                                                                                       |
+| ---------- | ---------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Unit       | Vitest                       | The solver against known physics; contact; every player move; Roller behaviour and breaking          |
+| End to end | Playwright                   | The built game boots in Chromium, takes keyboard input, breaks a Roller with a stomp, logs no errors |
+| Static     | TypeScript, ESLint, Prettier | Types, lint rules, formatting                                                                        |
 
 All of them run in CI on every push (`.github/workflows/ci.yml`).

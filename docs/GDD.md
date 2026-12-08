@@ -98,6 +98,22 @@ fronts lets them estimate when a wave will reach them.
 | Stomper | Makes its own waves                    | Parry, or add your wave to its wave                 |
 | Leech   | Slackens the floor around itself       | Kill it first, or use its slack zone                |
 
+### How the floor kills
+
+Building the Roller showed what waves can and cannot do, and the kill rule follows from it.
+
+- **Waves hit; they do not carry.** A ball rides over a passing wave and comes down close to
+  where it was. A full stomp shoves a Roller two metres away by about one metre, and one four
+  metres away hardly at all.
+- **So enemies break under load.** Each enemy has a limit on how hard the floor may push on
+  it, measured in multiples of its own weight. The push is the simulation's real contact
+  force. The Roller's limit is 3 g, which a full stomp delivers out to about four metres.
+- **Tougher enemies raise the limit** above what any single wave delivers. They need two
+  waves arriving together, a reflection focused by the rim, or a slack zone that steepens the
+  wave. That is where interference stops being a bonus and becomes the way to win.
+- **Ring-outs are for ramming and for the rim.** The player is more than twice a Roller's
+  mass, and an enemy popped into the air near the edge has no grip to save itself.
+
 ### Bosses
 
 - **The Tuner** retunes sectors between fast and slow, then drives the whole floor in rhythm.
@@ -167,19 +183,22 @@ one round makes you want another.
 
 **Milestones**
 
-| #   | Content                                              | State |
-| --- | ---------------------------------------------------- | ----- |
-| 0   | Project setup, tests, CI                             | Done  |
-| 1   | Wave solver, membrane rendering, field inspector     | Done  |
-| 2   | Body contact, player controls, first enemies, rounds |       |
-| 3   | More materials, tears, pegs, remaining enemies       |       |
-| 4   | Aimed slam, parry, upgrades, save                    |       |
-| 5   | Five arenas, the Tuner                               |       |
-| 6   | The Seamstress, Undertow, ending                     |       |
-| 7   | Audio, menus, tutorial, visual polish                |       |
-| 8   | Balance, performance                                 |       |
+| #   | Content                                          | State |
+| --- | ------------------------------------------------ | ----- |
+| 0   | Project setup, tests, CI                         | Done  |
+| 1   | Wave solver, membrane rendering, field inspector | Done  |
+| 2a  | Player ball, movement, contact with the floor    | Done  |
+| 2b  | Jump, landing, charged stomp, dive, anchor       | Done  |
+| 2c  | The Roller                                       | Done  |
+| 2d  | The Hopper, rounds, lives, win and lose          |       |
+| 3   | More materials, tears, pegs, remaining enemies   |       |
+| 4   | Aimed slam, parry, upgrades, save                |       |
+| 5   | Five arenas, the Tuner                           |       |
+| 6   | The Seamstress, Undertow, ending                 |       |
+| 7   | Audio, menus, tutorial, visual polish            |       |
+| 8   | Balance, performance                             |       |
 
-Work stops after milestone 2 until the minimum version has been played and judged. If time
+Work stops after milestone 2d until the minimum version has been played and judged. If time
 runs short later, the cut order is: Undertow, the aimed slam, the Ring, the Leech.
 
 ## 12. Risks

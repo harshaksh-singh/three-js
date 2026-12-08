@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#01020a" />
+    <title>TAUT</title>
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+
+    <div id="hud">
+      <div class="title">
+        <h1>TAUT</h1>
+        <p>Membrane test bench</p>
+      </div>
+      <ul class="keys">
+        <li><b>Hold LMB</b>charge a stomp</li>
+        <li><b>RMB</b>orbit</li>
+        <li><b>Wheel</b>zoom</li>
+        <li><b>F2</b>field inspector</li>
+        <li><b>Tab</b>inspector view</li>
+        <li><b>P</b>pause</li>
+        <li><b>R</b>reset</li>
+      </ul>
+    </div>
+
+    <p class="unsupported-note">This build needs a browser with WebGL 2.</p>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

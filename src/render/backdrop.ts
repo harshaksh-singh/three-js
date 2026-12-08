@@ -1,0 +1,110 @@
+import * as THREE from 'three';
+
+/**
+ * Everything around the arena that is only there to be looked at: stars, a
+ * dim glow far below the membrane and the frame that holds its rim.
+ */
+export function createBackdrop(rimRadius: number): THREE.Group {
+  const group = new THREE.Group();
+  group.add(createStars(1400, 260));
+  group.add(createAbyssGlow(rimRadius * 5));
+  group.add(createRimFrame(rimRadius));
+  return group;
+}
+
+function createStars(count: number, distance: number): THREE.Points {
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const tint = new THREE.Color();
+
+  for (let i = 0; i < count; i++) {
+    // Uniform over a sphere, then pushed out to a thick shell.
+    const y = Math.random() * 2 - 1;
+    const angle = Math.random() * Math.PI * 2;
+    const ring = Math.sqrt(1 - y * y);
+    const r = distance * (0.75 + Math.random() * 0.5);
+    positions[i * 3] = Math.cos(angle) * ring * r;
+    positions[i * 3 + 1] = y * r;
+    positions[i * 3 + 2] = Math.sin(angle) * ring * r;
+
+    tint.setHSL(0.55 + Math.random() * 0.12, 0.5, 0.35 + Math.random() * 0.5);
+    colors[i * 3] = tint.r;
+    colors[i * 3 + 1] = tint.g;
+    colors[i * 3 + 2] = tint.b;
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+  const material = new THREE.PointsMaterial({
+    size: 1.6,
+    sizeAttenuation: false,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+  });
+  return new THREE.Points(geometry, material);
+}
+
+/** A soft pool of light far below, so the void under the membrane has depth. */
+function createAbyssGlow(radius: number): THREE.Mesh {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const context = canvas.getContext('2d')!;
+  const gradient = context.createRadialGradient(128, 128, 0, 128, 128, 128);
+  gradient.addColorStop(0, 'rgba(40, 110, 190, 0.55)');
+  gradient.addColorStop(0.35, 'rgba(60, 40, 140, 0.22)');
+  gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 256, 256);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(new THREE.CircleGeometry(radius, 48), material);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = -70;
+  return mesh;
+}
+
+/** The ring the membrane is stretched over, with a lit strip along its top. */
+function createRimFrame(radius: number): THREE.Group {
+  const frame = new THREE.Group();
+
+  // The hull overlaps the outer edge of the membrane, the way a drum hoop does.
+  const hull = new THREE.Mesh(
+    new THREE.TorusGeometry(radius + 0.2, 0.62, 14, 180),
+    new THREE.MeshBasicMaterial({ color: 0x0a0e18 }),
+  );
+  hull.rotation.x = Math.PI / 2;
+  hull.position.y = -0.3;
+  frame.add(hull);
+
+  const strip = new THREE.Mesh(
+    new THREE.TorusGeometry(radius + 0.2, 0.045, 6, 220),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.1, 0.62, 0.95) }),
+  );
+  strip.rotation.x = Math.PI / 2;
+  strip.position.y = 0.33;
+  frame.add(strip);
+
+  // Struts running down into the dark, so the arena reads as a built thing.
+  const strutGeometry = new THREE.CylinderGeometry(0.12, 0.3, 46, 6);
+  const strutMaterial = new THREE.MeshBasicMaterial({ color: 0x070a12 });
+  const struts = 12;
+  for (let i = 0; i < struts; i++) {
+    const angle = (i / struts) * Math.PI * 2;
+    const strut = new THREE.Mesh(strutGeometry, strutMaterial);
+    strut.position.set(Math.cos(angle) * (radius + 0.9), -23.5, Math.sin(angle) * (radius + 0.9));
+    frame.add(strut);
+  }
+  return frame;
+}

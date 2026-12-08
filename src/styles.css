@@ -1,0 +1,148 @@
+:root {
+  --ink: #01020a;
+  --line: rgba(64, 196, 255, 0.28);
+  --cool: #54d2ff;
+  --warm: #ffc66b;
+  --dim: rgba(170, 205, 235, 0.62);
+  --mono: 'JetBrains Mono', 'Cascadia Mono', ui-monospace, Consolas, 'Courier New', monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.title {
+  position: absolute;
+  top: 26px;
+  left: 30px;
+  padding-left: 14px;
+  border-left: 1px solid var(--cool);
+}
+
+.title h1 {
+  margin: 0;
+  color: #eaf8ff;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.42em;
+  text-shadow: 0 0 18px rgba(84, 210, 255, 0.55);
+}
+
+.title p {
+  margin: 6px 0 0;
+  color: var(--cool);
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+}
+
+.keys {
+  position: absolute;
+  left: 30px;
+  bottom: 26px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  max-width: 70vw;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.keys b {
+  margin-right: 7px;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--warm);
+  font-weight: 500;
+}
+
+.inspector {
+  position: absolute;
+  top: 26px;
+  right: 30px;
+  width: 258px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: rgba(3, 7, 16, 0.82);
+  backdrop-filter: blur(4px);
+}
+
+.inspector[hidden] {
+  display: none;
+}
+
+.inspector header {
+  margin-bottom: 8px;
+  color: var(--cool);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+}
+
+.inspector canvas {
+  display: block;
+  width: 236px;
+  height: 236px;
+  background: #000;
+  image-rendering: pixelated;
+}
+
+.inspector pre {
+  margin: 10px 0 0;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.55;
+  letter-spacing: 0.02em;
+  white-space: pre;
+}
+
+.unsupported-note {
+  display: none;
+  position: fixed;
+  inset: 0;
+  place-items: center;
+  padding: 40px;
+  text-align: center;
+  color: #eaf8ff;
+}
+
+body.unsupported .unsupported-note {
+  display: grid;
+}
+
+body.unsupported #stage,
+body.unsupported #hud {
+  display: none;
+}

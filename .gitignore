@@ -1,0 +1,15 @@
+node_modules
+dist
+*.local
+.vite
+
+# test output
+playwright-report
+test-results
+coverage
+
+# editor / OS
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db

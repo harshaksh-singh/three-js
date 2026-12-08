@@ -112,7 +112,7 @@ step that is a constant, so it is checked once when a membrane is built. See
 
 ### A debug handle on the running game
 
-`window.taut` exposes a few functions (`tick`, `energy`, `stomp`, `sample`). The browser tests
+`window.slamwave` exposes a few functions (`tick`, `energy`, `stomp`, `sample`). The browser tests
 use it to drive the simulation and read results without depending on pixel positions. It is
 also handy in the console.
 

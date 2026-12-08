@@ -1,4 +1,4 @@
-# TAUT
+# SLAMWAVE
 
 An arena action game for the browser where the floor is a stretched membrane with real wave
 physics. You do not hit enemies directly. You stomp, the surface carries the wave, and the wave
@@ -6,6 +6,8 @@ does the work: it travels, bounces off the rim, slows down in heavy material and
 other waves.
 
 ![The Warden, a Brute, a Hopper and a Roller closing in on a charged stomp](docs/media/prototype.png)
+
+![The start screen](docs/media/start-screen.png)
 
 ## Status
 

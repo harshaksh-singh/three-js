@@ -52,7 +52,7 @@ export interface PerfSnapshot {
   stepMs: number;
 }
 
-/** Reachable from the console as `window.taut`. The browser tests drive the game through it. */
+/** Reachable from the console as `window.slamwave`. The browser tests drive the game through it. */
 export interface DebugApi {
   tick(): number;
   energy(): number;
@@ -73,7 +73,7 @@ export interface DebugApi {
 
 declare global {
   interface Window {
-    taut: DebugApi;
+    slamwave: DebugApi;
   }
 }
 
@@ -85,7 +85,7 @@ export function installDebugApi(
 ): () => Partial<PlayerInput> | null {
   let forced: Partial<PlayerInput> | null = null;
 
-  window.taut = {
+  window.slamwave = {
     tick: () => sim.tick,
     energy: () => sim.membrane.energy().total,
     peak: () => sim.membrane.peakHeight(),

@@ -1,4 +1,4 @@
-# TAUT: game design
+# SLAMWAVE: game design
 
 **One line:** a 3D arena action game where the floor is a wave-simulated membrane, and every
 kill comes from how you shape that surface.

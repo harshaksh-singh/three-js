@@ -154,7 +154,7 @@ export class Hud {
 
     const tally = `${sim.shattered} broken · ${sim.ringOuts} knocked off`;
     if (phase === 'ready') {
-      this.screenTitle.textContent = 'TAUT';
+      this.screenTitle.textContent = 'SLAMWAVE';
       this.screenText.textContent =
         'Hold stomp and a ring grows on the floor. Let go, and the shockwave blasts every ' +
         'enemy inside the ring. Nothing else can break them. Enemies flash white before ' +

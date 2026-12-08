@@ -9,7 +9,7 @@ const TICK_MS = 25;
 // Seconds within which the same sound will not start twice. Stops a crowd from clipping.
 const REPEAT_GAP = 0.045;
 
-const MUTE_KEY = 'taut.muted';
+const MUTE_KEY = 'slamwave.muted';
 
 // Loudness of each music layer per mood. Changing mood fades between these.
 const LAYERS: Record<Mood, Record<Voice, number>> = {

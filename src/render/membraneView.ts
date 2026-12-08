@@ -7,6 +7,8 @@ import vertexShader from './shaders/membrane.vert.glsl?raw';
 
 /** How far from an edge, in cells, the stored distance keeps counting. */
 const EDGE_REACH = 3;
+/** Most shadows drawn at once. Must match the array size in the fragment shader. */
+const MAX_BLOBS = 12;
 
 /**
  * Draws a membrane. The mesh has exactly one vertex per solver node and reads
@@ -20,6 +22,7 @@ export class MembraneView {
   private readonly fieldTexture: THREE.DataTexture;
   private readonly regionData: Uint8Array;
   private readonly regionTexture: THREE.DataTexture;
+  private readonly blobs = Array.from({ length: MAX_BLOBS }, () => new THREE.Vector4());
 
   constructor(private readonly membrane: Membrane) {
     const { size, spacing } = membrane;
@@ -56,6 +59,8 @@ export class MembraneView {
         uReach: { value: EDGE_REACH },
         uTime: { value: 0 },
         uReticle: { value: new THREE.Vector4() },
+        uBlobs: { value: this.blobs },
+        uBlobCount: { value: 0 },
       },
     });
 
@@ -97,6 +102,25 @@ export class MembraneView {
 
   hideReticle(): void {
     this.mesh.material.uniforms.uReticle.value.set(0, 0, 0, 0);
+  }
+
+  /** Forgets last frame's shadows. Call before adding this frame's. */
+  clearShadows(): void {
+    this.mesh.material.uniforms.uBlobCount.value = 0;
+  }
+
+  /**
+   * Draws a soft shadow under something. It widens and fades as the thing
+   * rises, which is the main cue for how high a ball is.
+   *
+   * @param height distance between the thing and the surface below it
+   */
+  addShadow(x: number, z: number, radius: number, height: number): void {
+    const uniforms = this.mesh.material.uniforms;
+    const count = uniforms.uBlobCount.value as number;
+    if (count >= MAX_BLOBS) return;
+    this.blobs[count].set(x, z, radius, Math.max(height, 0));
+    uniforms.uBlobCount.value = count + 1;
   }
 
   dispose(): void {

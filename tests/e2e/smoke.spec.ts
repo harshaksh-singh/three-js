@@ -46,3 +46,36 @@ test('the field inspector opens and reports solver values', async ({ page }) => 
   await page.keyboard.press('Tab');
   await expect(inspector.locator('header')).toContainText('VELOCITY');
 });
+
+test('the ball dents the floor and rolls when steered', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.taut?.tick() > 90);
+
+  const resting = await page.evaluate(() => ({
+    player: window.taut.player(),
+    under: window.taut.sample(0, 0).height,
+  }));
+  expect(resting.player.grounded).toBe(true);
+  expect(resting.under).toBeLessThan(-0.1);
+
+  // Steer through the debug handle so the test does not depend on the camera angle.
+  await page.evaluate(() => window.taut.hold({ moveX: 1, moveZ: 0 }));
+  await page.waitForFunction(() => window.taut.player().x > 2);
+  await page.evaluate(() => window.taut.release());
+
+  const moved = await page.evaluate(() => window.taut.player());
+  expect(Math.abs(moved.z)).toBeLessThan(1);
+});
+
+test('the keyboard steers the ball', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.taut?.tick() > 30);
+
+  await page.keyboard.down('KeyD');
+  await page.waitForFunction(() => window.taut.player().speed > 2);
+  await page.keyboard.up('KeyD');
+
+  // The default camera looks along -z, so "right" is +x.
+  const moved = await page.evaluate(() => window.taut.player());
+  expect(moved.x).toBeGreaterThan(0.2);
+});

@@ -8,6 +8,8 @@ uniform float uNodes;
 uniform float uReach;
 uniform float uTime;
 uniform vec4 uReticle; // xz centre, radius, charge (radius 0 hides it)
+uniform vec4 uBlobs[12]; // xz centre, radius, height above the surface
+uniform int uBlobCount;
 
 in vec3 vWorld;
 in vec3 vNormal;
@@ -69,6 +71,15 @@ void main() {
   color += vec3(0.03, 0.08, 0.15) * fresnel;
   color += vec3(0.45, 0.75, 1.00) * sheen * 0.30;
   color += glow * energy * energy * 0.35;
+
+  // Shadows under the balls: tight and dark when touching, wide and faint when high up.
+  for (int i = 0; i < 12; i++) {
+    if (i >= uBlobCount) break;
+    vec4 blob = uBlobs[i];
+    float spread = blob.z * (1.0 + blob.w * 0.45);
+    float shade = 1.0 - smoothstep(spread * 0.5, spread * 1.35, distance(vWorld.xz, blob.xy));
+    color *= 1.0 - 0.8 * shade / (1.0 + blob.w * 0.8);
+  }
 
   float fine = gridLines(vWorld.xz, 1.0, 0.012);
   float major = gridLines(vWorld.xz, 5.0, 0.028);

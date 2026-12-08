@@ -1,3 +1,4 @@
+import type { Ball } from '../sim/ball';
 import { CELL_FREE, CELL_PINNED, CELL_VOID } from '../sim/layout';
 import { GEL } from '../sim/materials';
 import { COURANT_LIMIT, type Membrane, type SurfaceSample } from '../sim/membrane';
@@ -17,6 +18,7 @@ export interface InspectorStats {
   paused: boolean;
   /** Surface values under the cursor, if it is over the membrane. */
   probe: (SurfaceSample & { x: number; z: number }) | null;
+  player: Ball;
 }
 
 /**
@@ -146,6 +148,14 @@ export class FieldInspector {
     } else {
       lines.push('probe    -');
     }
+
+    const ball = stats.player;
+    lines.push(
+      `ball     ${ball.grounded ? 'on the surface' : 'in the air'}`,
+      `         speed   ${ball.speed.toFixed(2)} m/s`,
+      `         support ${ball.support.toFixed(0)} N`,
+      `         sunk    ${(ball.depth * 100).toFixed(1)} cm`,
+    );
     return lines.join('\n');
   }
 }

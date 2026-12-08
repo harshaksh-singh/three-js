@@ -1,5 +1,16 @@
 import { createSurfaceSample, type SurfaceSample } from './sim/membrane';
+import type { PlayerInput } from './sim/player';
 import type { Simulation } from './sim/simulation';
+
+export interface PlayerSnapshot {
+  x: number;
+  y: number;
+  z: number;
+  speed: number;
+  grounded: boolean;
+  /** How hard the membrane is pushing on the ball, in newtons. */
+  support: number;
+}
 
 /**
  * A small handle on the running simulation, reachable from the browser
@@ -11,6 +22,10 @@ export interface DebugApi {
   peak(): number;
   stomp(x: number, z: number, impulse: number, radius: number): boolean;
   sample(x: number, z: number): SurfaceSample;
+  player(): PlayerSnapshot;
+  /** Overrides the keyboard until `release()` is called. */
+  hold(input: Partial<PlayerInput>): void;
+  release(): void;
 }
 
 declare global {
@@ -19,12 +34,26 @@ declare global {
   }
 }
 
-export function installDebugApi(sim: Simulation): void {
+/**
+ * @returns a function that gives the input forced through `hold`, or null
+ *   while the keyboard is in charge
+ */
+export function installDebugApi(sim: Simulation): () => Partial<PlayerInput> | null {
+  let forced: Partial<PlayerInput> | null = null;
+
   window.taut = {
     tick: () => sim.tick,
     energy: () => sim.membrane.energy().total,
     peak: () => sim.membrane.peakHeight(),
     stomp: (x, z, impulse, radius) => sim.stomp(x, z, impulse, radius),
     sample: (x, z) => sim.membrane.sample(x, z, createSurfaceSample()),
+    player: () => {
+      const { x, y, z, speed, grounded, support } = sim.player.ball;
+      return { x, y, z, speed, grounded, support };
+    },
+    hold: (input) => (forced = input),
+    release: () => (forced = null),
   };
+
+  return () => forced;
 }

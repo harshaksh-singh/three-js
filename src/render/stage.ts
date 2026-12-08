@@ -28,6 +28,11 @@ export class Stage {
 
     this.scene.background = new THREE.Color(BACKGROUND);
 
+    // The membrane shades itself; these lights are for the balls on it.
+    const key = new THREE.DirectionalLight(0xcfe9ff, 2.6);
+    key.position.set(11, 10, 8);
+    this.scene.add(key, new THREE.HemisphereLight(0x5f9dff, 0x04050a, 1.1));
+
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.5, 600);
     this.camera.position.set(0, 34, 31);
 
@@ -71,6 +76,29 @@ export class Stage {
     this.renderer.setSize(width, height, false);
     this.composer.setPixelRatio(pixelRatio);
     this.composer.setSize(width, height);
+  }
+
+  /**
+   * Eases the camera after a point on the arena. It only follows part of the
+   * way, so the whole membrane stays in view while the action stays centred.
+   */
+  follow(x: number, z: number, dt: number): void {
+    const ease = 1 - Math.exp(-dt * 2.5);
+    const dx = (x * 0.4 - this.controls.target.x) * ease;
+    const dz = (z * 0.4 - this.controls.target.z) * ease;
+    this.controls.target.x += dx;
+    this.controls.target.z += dz;
+    this.camera.position.x += dx;
+    this.camera.position.z += dz;
+  }
+
+  /** The direction the camera looks along the ground, as a unit vector in the XZ plane. */
+  heading(out: { x: number; z: number }): void {
+    const x = this.controls.target.x - this.camera.position.x;
+    const z = this.controls.target.z - this.camera.position.z;
+    const length = Math.hypot(x, z) || 1;
+    out.x = x / length;
+    out.z = z / length;
   }
 
   render(): void {

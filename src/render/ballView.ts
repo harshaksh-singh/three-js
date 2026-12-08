@@ -1,0 +1,59 @@
+import * as THREE from 'three';
+import type { Ball } from '../sim/ball';
+
+const RIGHT = new THREE.Vector3(1, 0, 0);
+const UP = new THREE.Vector3(0, 1, 0);
+
+/**
+ * Draws one ball. The simulation does not spin balls, so the view rolls them
+ * itself from how far they have travelled; it looks right and changes nothing.
+ */
+export class BallView {
+  readonly object = new THREE.Group();
+  /** The part that rolls. Add meshes here. */
+  protected readonly shell = new THREE.Group();
+
+  private readonly axis = new THREE.Vector3();
+  private readonly turn = new THREE.Quaternion();
+
+  constructor(protected readonly radius: number) {
+    this.object.add(this.shell);
+  }
+
+  update(ball: Ball, dt: number): void {
+    this.object.position.set(ball.x, ball.y, ball.z);
+
+    const speed = Math.hypot(ball.vx, ball.vz);
+    if (speed > 1e-3) {
+      // Rolling without slipping: the axis is level and square to the direction of travel.
+      this.axis.set(ball.vz, 0, -ball.vx).divideScalar(speed);
+      this.turn.setFromAxisAngle(this.axis, (speed * dt) / this.radius);
+      this.shell.quaternion.premultiply(this.turn);
+    }
+  }
+}
+
+const BAND_REST = new THREE.Color(0.08, 0.62, 1.05);
+
+/** The Weight: a dark metal ball wrapped in three lit bands that show it rolling. */
+export class PlayerView extends BallView {
+  private readonly bandMaterial = new THREE.MeshBasicMaterial({ color: BAND_REST.clone() });
+
+  constructor(radius: number) {
+    super(radius);
+
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(radius, 40, 24),
+      new THREE.MeshStandardMaterial({ color: 0x0c1322, metalness: 0.75, roughness: 0.32 }),
+    );
+    this.shell.add(core);
+
+    // Three rings at right angles: one as built, one tipped about X, one about Y.
+    const band = new THREE.TorusGeometry(radius * 1.004, radius * 0.045, 8, 64);
+    for (const tip of [null, RIGHT, UP]) {
+      const ring = new THREE.Mesh(band, this.bandMaterial);
+      if (tip) ring.quaternion.setFromAxisAngle(tip, Math.PI / 2);
+      this.shell.add(ring);
+    }
+  }
+}

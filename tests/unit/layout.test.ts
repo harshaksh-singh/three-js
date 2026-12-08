@@ -63,6 +63,36 @@ describe('layouts', () => {
       expect(drum.materials[nodeAt(drum, 7.25, 0.25)]).toBe(RUBBER);
     });
 
+    it('leaves the rim out where a gap is asked for', () => {
+      const gapped = drumLayout({
+        size: 64,
+        spacing: 0.5,
+        radius: 12,
+        rimWidth: 1.5,
+        gaps: [{ angle: Math.PI / 2, width: 0.6 }],
+      });
+      // Towards +z the membrane now runs free right up to its edge...
+      expect(gapped.cells[nodeAt(gapped, 0.25, 11.25)]).toBe(CELL_FREE);
+      expect(gapped.cells[nodeAt(gapped, 0.25, 13.25)]).toBe(CELL_VOID);
+      // ...while everywhere else the rim is still clamped.
+      expect(gapped.cells[nodeAt(gapped, 11.25, 0.25)]).toBe(CELL_PINNED);
+      expect(gapped.cells[nodeAt(gapped, 0.25, -11.25)]).toBe(CELL_PINNED);
+      expect(gapped.cells[nodeAt(gapped, -11.25, 0.25)]).toBe(CELL_PINNED);
+    });
+
+    it('handles a gap that straddles the point where angles wrap round', () => {
+      const gapped = drumLayout({
+        size: 64,
+        spacing: 0.5,
+        radius: 12,
+        rimWidth: 1.5,
+        gaps: [{ angle: Math.PI, width: 0.6 }],
+      });
+      expect(gapped.cells[nodeAt(gapped, -11.25, 0.25)]).toBe(CELL_FREE);
+      expect(gapped.cells[nodeAt(gapped, -11.25, -0.25)]).toBe(CELL_FREE);
+      expect(gapped.cells[nodeAt(gapped, 11.25, 0.25)]).toBe(CELL_PINNED);
+    });
+
     it('refuses a radius that would touch the edge of the grid', () => {
       expect(() => drumLayout({ size: 32, spacing: 1, radius: 16, rimWidth: 1 })).toThrow(/fit/);
     });

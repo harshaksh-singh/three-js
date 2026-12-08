@@ -105,15 +105,55 @@ test('a full stomp breaks a Roller that is close by', async ({ page }) => {
   await page.goto('/');
   await page.waitForFunction(() => window.taut?.tick() > 60);
 
-  await page.evaluate(() => window.taut.spawnRoller(3, 0));
-  const armedAt = (await page.evaluate(() => window.taut.tick())) + 200;
-  await page.waitForFunction((tick) => window.taut.tick() > tick, armedAt);
-  expect((await page.evaluate(() => window.taut.rollers())).length).toBeGreaterThan(0);
-
+  // A Roller can neither ram nor break for a moment after it drops in. Charge
+  // through that moment and let go just as it ends.
+  await page.evaluate(() => window.taut.spawn('roller', 3, 0));
+  const settledAt = (await page.evaluate(() => window.taut.tick())) + 200;
   await page.keyboard.down('KeyF');
-  await page.waitForFunction(() => window.taut.player().charge === 1);
+  await page.waitForFunction((tick) => window.taut.tick() > tick, settledAt);
+  expect((await page.evaluate(() => window.taut.player())).charge).toBe(1);
   await page.keyboard.up('KeyF');
 
   await page.waitForFunction(() => window.taut.score().shattered > 0);
   await expect(page.locator('#stat-broken')).not.toHaveText('0');
+});
+
+test('the start screen explains the game and Enter begins round one', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.taut?.tick() > 10);
+
+  const screen = page.locator('#screen');
+  await expect(screen).toBeVisible();
+  await expect(screen).toContainText('Press Enter to start');
+  expect((await page.evaluate(() => window.taut.game())).phase).toBe('ready');
+
+  await page.keyboard.press('Enter');
+  await expect(screen).toBeHidden();
+  await expect(page.locator('#round')).toContainText('Round 1 / 8');
+  await expect(page.locator('#lives i')).toHaveCount(3);
+
+  // The round's first enemy arrives after the intro.
+  await page.waitForFunction(() => window.taut.enemies().length > 0);
+  expect((await page.evaluate(() => window.taut.game())).phase).toBe('fight');
+});
+
+test('falling off three times ends the game, and Enter starts another', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.taut?.tick() > 10);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.taut.game().phase === 'fight');
+
+  // Roll straight off the edge until the lives run out.
+  await page.evaluate(() => window.taut.hold({ moveX: 1, moveZ: 0 }));
+  await page.waitForFunction(() => window.taut.game().phase === 'lost', null, { timeout: 55_000 });
+  await page.evaluate(() => window.taut.release());
+
+  await expect(page.locator('#screen')).toContainText('Knocked out');
+  expect((await page.evaluate(() => window.taut.game())).lives).toBe(0);
+
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#screen')).toBeHidden();
+  const game = await page.evaluate(() => window.taut.game());
+  expect(game.lives).toBe(3);
+  expect(game.round).toBe(1);
 });

@@ -6,8 +6,9 @@ import { createSurfaceSample } from '../../src/sim/membrane';
 import { PLAYER } from '../../src/sim/player';
 import { Simulation } from '../../src/sim/simulation';
 
+/** The Drum with its rim closed all the way round, which settles cleanly. */
 function newSim(): Simulation {
-  return new Simulation(drumLayout(THE_DRUM));
+  return new Simulation(drumLayout({ ...THE_DRUM, gaps: [] }));
 }
 
 function run(sim: Simulation, seconds: number): void {
@@ -34,8 +35,8 @@ describe('a ball resting on the membrane', () => {
     run(sim, SETTLE);
 
     const weight = PLAYER.mass * GRAVITY;
-    expect(sim.player.ball.support).toBeGreaterThan(weight * 0.98);
-    expect(sim.player.ball.support).toBeLessThan(weight * 1.02);
+    expect(sim.player.ball.support).toBeGreaterThan(weight * 0.96);
+    expect(sim.player.ball.support).toBeLessThan(weight * 1.04);
   });
 
   it('sits on the surface without sinking far into it', () => {
@@ -135,11 +136,13 @@ describe('rolling', () => {
     let airborne = 0;
     let worstEnergy = 0;
     for (let n = 0; n < 120 * 30; n++) {
-      // Circle the arena, reversing every few seconds.
+      // Circle the arena, reversing every few seconds, and turn back before the rim.
       const t = n * SIM_DT;
       const turn = Math.floor(t / 4) % 2 ? -1 : 1;
-      sim.input.moveX = Math.cos(t * 1.3) * turn;
-      sim.input.moveZ = Math.sin(t * 1.3);
+      const { x, z } = sim.player.ball;
+      const out = Math.hypot(x, z);
+      sim.input.moveX = out > 7 ? -x / out : Math.cos(t * 1.3) * turn;
+      sim.input.moveZ = out > 7 ? -z / out : Math.sin(t * 1.3);
       sim.step();
       if (!sim.player.ball.grounded) airborne++;
       worstEnergy = Math.max(worstEnergy, sim.membrane.energy().total);

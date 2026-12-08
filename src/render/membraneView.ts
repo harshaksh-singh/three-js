@@ -8,7 +8,7 @@ import vertexShader from './shaders/membrane.vert.glsl?raw';
 /** How far from an edge, in cells, the stored distance keeps counting. */
 const EDGE_REACH = 3;
 /** Most shadows drawn at once. Must match the array size in the fragment shader. */
-const MAX_BLOBS = 12;
+const MAX_BLOBS = 16;
 
 /**
  * Draws a membrane. The mesh has exactly one vertex per solver node and reads

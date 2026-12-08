@@ -1,4 +1,5 @@
 import { Ball } from './ball';
+import { SIM_HZ } from './constants';
 import type { Membrane } from './membrane';
 import type { RAPIER } from './physics';
 
@@ -61,6 +62,23 @@ export const PLAYER = {
   bufferSteps: 10,
   /** Steps before another jump is allowed. */
   jumpCooldown: 30,
+  /** Seconds after being put back on the arena during which rams cannot stagger the ball. */
+  respawnShield: 2,
+  /**
+   * Stomps and dives draw on a reserve of energy, from 0 to 1, so they have
+   * to be spent with some thought. A tap costs `stompBase`, a full charge
+   * costs `stompBase + stompPerCharge`, and the reserve refills by
+   * `energyRegen` per second.
+   */
+  stompBase: 0.2,
+  stompPerCharge: 0.5,
+  diveCost: 0.2,
+  energyRegen: 0.24,
+  /**
+   * Energy spent per second while anchored. Anchoring shrugs off rams, so it
+   * has to cost something, and what it costs is the energy for the next stomp.
+   */
+  anchorDrain: 0.3,
 };
 
 /**
@@ -75,6 +93,8 @@ export class Player {
   readonly ball: Ball;
   /** How far a stomp is charged, 0 to 1. */
   charge = 0;
+  /** Reserve that stomps and dives spend, 0 to 1. */
+  energy = 1;
   anchored = false;
 
   private jumpWasHeld = false;
@@ -83,6 +103,9 @@ export class Player {
   private jumpCooldown = 0;
   private pushSteps = 0;
   private dived = false;
+  private staggerSteps = 0;
+  private shieldSteps = 0;
+  private anchorSpent = false;
 
   constructor(world: RAPIER.World, x: number, z: number) {
     this.ball = new Ball(world, {
@@ -95,6 +118,27 @@ export class Player {
     });
   }
 
+  /** True while a ram has knocked the ball loose and it cannot steer or brake. */
+  get staggered(): boolean {
+    return this.staggerSteps > 0;
+  }
+
+  /** True for a moment after being put back on the arena, while rams cannot stagger it. */
+  get shielded(): boolean {
+    return this.shieldSteps > 0;
+  }
+
+  /**
+   * Called when an enemy's ram connects. The collision itself is the physics
+   * engine's business; this takes away the ball's grip for a while so the
+   * knock actually carries it somewhere. An anchored ball shrugs it off.
+   */
+  stagger(seconds: number): void {
+    if (this.anchored || this.shielded) return;
+    this.staggerSteps = Math.max(this.staggerSteps, Math.round(seconds * SIM_HZ));
+    this.charge = 0;
+  }
+
   /** Call once per step, before contacts are worked out. */
   update(input: PlayerInput, membrane: Membrane, dt: number): void {
     const ball = this.ball;
@@ -103,9 +147,26 @@ export class Player {
 
     // Weight only changes while the ball is on the floor. Getting heavier in
     // mid-air would hand it momentum it never earned.
-    if (input.anchor !== this.anchored && supported) {
-      this.anchored = input.anchor;
+    // Running dry drops the anchor, and it stays dropped until the key is let go.
+    if (!input.anchor) this.anchorSpent = false;
+    if (this.anchored) {
+      this.energy = Math.max(0, this.energy - PLAYER.anchorDrain * dt);
+      if (this.energy === 0) this.anchorSpent = true;
+    }
+    const wantAnchor = input.anchor && !this.anchorSpent;
+    if (wantAnchor !== this.anchored && supported) {
+      this.anchored = wantAnchor;
       ball.setMass(this.anchored ? PLAYER.anchoredMass : PLAYER.mass);
+    }
+
+    if (this.shieldSteps > 0) this.shieldSteps--;
+    if (this.staggerSteps > 0) {
+      // Knocked loose: no steering, no braking, no moves until it wears off.
+      this.staggerSteps--;
+      this.jumpBuffer = 0;
+      this.jumpWasHeld = input.jump;
+      this.stompWasHeld = input.stomp;
+      return;
     }
 
     this.steer(input);
@@ -122,14 +183,17 @@ export class Player {
 
     if (input.stomp) {
       const pressedInAir = !this.stompWasHeld && ball.airSteps > PLAYER.graceSteps;
-      if (pressedInAir && !this.dived) {
+      if (pressedInAir && !this.dived && this.energy >= PLAYER.diveCost) {
         this.dive();
-      } else if (ball.airSteps <= PLAYER.graceSteps) {
-        this.charge = Math.min(1, this.charge + dt / PLAYER.chargeTime);
+      } else if (ball.airSteps <= PLAYER.graceSteps && this.energy >= PLAYER.stompBase) {
+        // The charge can only grow as far as the reserve can pay for.
+        const affordable = (this.energy - PLAYER.stompBase) / PLAYER.stompPerCharge;
+        this.charge = Math.min(1, affordable, this.charge + dt / PLAYER.chargeTime);
       }
     } else {
       if (this.stompWasHeld && this.charge > 0 && ball.airSteps <= PLAYER.graceSteps) this.slam();
       this.charge = 0;
+      if (!this.anchored) this.energy = Math.min(1, this.energy + PLAYER.energyRegen * dt);
     }
 
     this.jumpWasHeld = input.jump;
@@ -138,6 +202,14 @@ export class Player {
 
   /** Forgets everything in progress. Used when the ball is put back on the arena. */
   clear(): void {
+    this.staggerSteps = 0;
+    this.anchorSpent = false;
+    this.energy = 1;
+    this.shieldSteps = Math.round(PLAYER.respawnShield * SIM_HZ);
+    if (this.anchored) {
+      this.anchored = false;
+      this.ball.setMass(PLAYER.mass);
+    }
     this.charge = 0;
     this.jumpBuffer = 0;
     this.jumpCooldown = 0;
@@ -196,6 +268,7 @@ export class Player {
   private slam(): void {
     const { min, max } = PLAYER.slamImpulse;
     this.ball.kick(0, -(min + (max - min) * this.charge), 0);
+    this.energy -= PLAYER.stompBase + PLAYER.stompPerCharge * this.charge;
   }
 
   /** A stomp begun in mid-air: stop rising and plunge. */
@@ -204,5 +277,6 @@ export class Player {
     const target = Math.min(ball.vy, 0) - PLAYER.diveSpeed;
     ball.kick(0, (target - ball.vy) * ball.mass, 0);
     this.dived = true;
+    this.energy -= PLAYER.diveCost;
   }
 }

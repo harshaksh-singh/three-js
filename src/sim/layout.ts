@@ -73,6 +73,12 @@ export interface Patch {
   radius: number;
 }
 
+/** A stretch of the rim, given by the direction of its middle and its angular width, in radians. */
+export interface Arc {
+  angle: number;
+  width: number;
+}
+
 export interface DrumOptions {
   size: number;
   spacing: number;
@@ -81,11 +87,23 @@ export interface DrumOptions {
   /** Width of the clamped band along the edge. */
   rimWidth: number;
   gelPatches?: readonly Patch[];
+  /**
+   * Stretches where the rim is missing. There the membrane runs out to its
+   * edge unclamped and simply ends: nothing stops a ball going over.
+   */
+  gaps?: readonly Arc[];
+}
+
+/** Smallest difference between two directions, in radians. */
+function angleBetween(a: number, b: number): number {
+  const turn = Math.PI * 2;
+  const difference = (((a - b) % turn) + turn) % turn;
+  return Math.min(difference, turn - difference);
 }
 
 /** A circular membrane clamped along its rim, like a drum head. */
 export function drumLayout(options: DrumOptions): ArenaLayout {
-  const { size, spacing, radius, rimWidth, gelPatches = [] } = options;
+  const { size, spacing, radius, rimWidth, gelPatches = [], gaps = [] } = options;
   const layout = emptyLayout(size, spacing);
 
   const reach = nodeCoord(layout, size - 2);
@@ -95,6 +113,19 @@ export function drumLayout(options: DrumOptions): ArenaLayout {
 
   forEachNodeInDisc(layout, 0, 0, radius, (i) => (layout.cells[i] = CELL_PINNED));
   forEachNodeInDisc(layout, 0, 0, radius - rimWidth, (i) => (layout.cells[i] = CELL_FREE));
+
+  if (gaps.length > 0) {
+    for (let i = 0; i < layout.cells.length; i++) {
+      if (layout.cells[i] !== CELL_PINNED) continue;
+      const direction = Math.atan2(
+        nodeCoord(layout, Math.floor(i / size)),
+        nodeCoord(layout, i % size),
+      );
+      if (gaps.some((gap) => angleBetween(direction, gap.angle) <= gap.width / 2)) {
+        layout.cells[i] = CELL_FREE;
+      }
+    }
+  }
 
   for (const patch of gelPatches) {
     forEachNodeInDisc(layout, patch.x, patch.z, patch.radius, (i) => (layout.materials[i] = GEL));

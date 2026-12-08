@@ -28,15 +28,15 @@ describe('Simulation', () => {
     }
   });
 
-  it('sends the wave out to the rim at the speed of rubber', () => {
+  it('sends the wave outwards at the speed of rubber', () => {
     const sim = new Simulation(drumLayout(THE_DRUM));
     const sample = createSurfaceSample();
     sim.stomp(0, 0, 300, 1.5);
 
-    // 9 m/s for one second: the front has passed 6 m but is nowhere near 14 m.
-    for (let n = 0; n < 120; n++) sim.step();
-    expect(Math.abs(sim.membrane.sample(6, 0, sample).height)).toBeGreaterThan(0.01);
-    expect(Math.abs(sim.membrane.sample(14, 0, sample).height)).toBeLessThan(0.001);
+    // 9 m/s for 0.7 s: the front has passed 5 m but is nowhere near 11 m.
+    for (let n = 0; n < 84; n++) sim.step();
+    expect(Math.abs(sim.membrane.sample(5, 0, sample).height)).toBeGreaterThan(0.01);
+    expect(Math.abs(sim.membrane.sample(11, 0, sample).height)).toBeLessThan(0.001);
   });
 
   it('goes back to a flat membrane on reset', () => {

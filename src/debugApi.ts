@@ -1,3 +1,5 @@
+import type { Phase } from './sim/director';
+import type { EnemyKind, EnemyState } from './sim/enemy';
 import { createSurfaceSample, type SurfaceSample } from './sim/membrane';
 import type { PlayerInput } from './sim/player';
 import type { Simulation } from './sim/simulation';
@@ -13,6 +15,25 @@ export interface PlayerSnapshot {
   /** How far a stomp is charged, 0 to 1. */
   charge: number;
   anchored: boolean;
+  staggered: boolean;
+}
+
+export interface EnemySnapshot {
+  kind: EnemyKind;
+  state: EnemyState;
+  x: number;
+  y: number;
+  z: number;
+  load: number;
+}
+
+export interface GameSnapshot {
+  phase: Phase;
+  /** Round number, counting from 1. */
+  round: number;
+  lives: number;
+  /** Enemies of this round still to arrive. */
+  waiting: number;
 }
 
 /**
@@ -26,10 +47,10 @@ export interface DebugApi {
   stomp(x: number, z: number, impulse: number, radius: number): boolean;
   sample(x: number, z: number): SurfaceSample;
   player(): PlayerSnapshot;
-  /** Positions of the Rollers currently alive. */
-  rollers(): { x: number; y: number; z: number; load: number }[];
-  spawnRoller(x: number, z: number): void;
+  enemies(): EnemySnapshot[];
+  spawn(kind: EnemyKind, x: number, z: number): void;
   score(): { shattered: number; ringOuts: number; falls: number };
+  game(): GameSnapshot;
   /** Overrides the keyboard until `release()` is called. */
   hold(input: Partial<PlayerInput>): void;
   release(): void;
@@ -56,12 +77,26 @@ export function installDebugApi(sim: Simulation): () => Partial<PlayerInput> | n
     sample: (x, z) => sim.membrane.sample(x, z, createSurfaceSample()),
     player: () => {
       const { x, y, z, speed, grounded, support } = sim.player.ball;
-      const { charge, anchored } = sim.player;
-      return { x, y, z, speed, grounded, support, charge, anchored };
+      const { charge, anchored, staggered } = sim.player;
+      return { x, y, z, speed, grounded, support, charge, anchored, staggered };
     },
-    rollers: () => sim.rollers.map(({ ball, load }) => ({ x: ball.x, y: ball.y, z: ball.z, load })),
-    spawnRoller: (x, z) => void sim.spawnRoller(x, z),
+    enemies: () =>
+      sim.enemies.map(({ kind, state, ball, load }) => ({
+        kind,
+        state,
+        x: ball.x,
+        y: ball.y,
+        z: ball.z,
+        load,
+      })),
+    spawn: (kind, x, z) => void sim.spawn(kind, x, z),
     score: () => ({ shattered: sim.shattered, ringOuts: sim.ringOuts, falls: sim.falls }),
+    game: () => ({
+      phase: sim.director?.phase ?? 'ready',
+      round: (sim.director?.round ?? 0) + 1,
+      lives: sim.director?.lives ?? 0,
+      waiting: sim.director?.waiting ?? 0,
+    }),
     hold: (input) => (forced = input),
     release: () => (forced = null),
   };

@@ -8,7 +8,7 @@ uniform float uNodes;
 uniform float uReach;
 uniform float uTime;
 uniform vec4 uReticle; // xz centre, radius, charge (radius 0 hides it)
-uniform vec4 uBlobs[12]; // xz centre, radius, height above the surface
+uniform vec4 uBlobs[16]; // xz centre, radius, height above the surface
 uniform int uBlobCount;
 
 in vec3 vWorld;
@@ -73,7 +73,7 @@ void main() {
   color += glow * energy * energy * 0.35;
 
   // Shadows under the balls: tight and dark when touching, wide and faint when high up.
-  for (int i = 0; i < 12; i++) {
+  for (int i = 0; i < 16; i++) {
     if (i >= uBlobCount) break;
     vec4 blob = uBlobs[i];
     float spread = blob.z * (1.0 + blob.w * 0.45);

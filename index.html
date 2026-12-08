@@ -14,11 +14,29 @@
         <h1>TAUT</h1>
         <p>Prototype</p>
       </div>
+
+      <div class="status">
+        <div class="lives" id="lives" aria-label="Lives"></div>
+        <div class="energy" aria-label="Energy"><i id="energy"></i></div>
+        <div id="round"></div>
+        <div id="left"></div>
+      </div>
+
+      <div class="banner" id="banner"></div>
+
+      <section class="screen" id="screen">
+        <h2 id="screen-title"></h2>
+        <p id="screen-text"></p>
+        <ul class="help" id="help">
+          <li><b>WASD</b>roll</li>
+          <li><b>Hold F / LMB</b>charge a stomp, release to slam</li>
+          <li><b>Space</b>jump · stomp in the air to dive</li>
+          <li><b>Shift</b>anchor: heavy, cannot be knocked back</li>
+        </ul>
+        <p class="prompt" id="screen-prompt"></p>
+      </section>
+
       <dl class="stats">
-        <div>
-          <dt>Rollers</dt>
-          <dd id="stat-rollers">0</dd>
-        </div>
         <div>
           <dt>Broken</dt>
           <dd id="stat-broken">0</dd>
@@ -27,22 +45,16 @@
           <dt>Ring-outs</dt>
           <dd id="stat-ringouts">0</dd>
         </div>
-        <div>
-          <dt>Falls</dt>
-          <dd id="stat-falls">0</dd>
-        </div>
       </dl>
       <ul class="keys">
         <li><b>WASD</b>roll</li>
         <li><b>Space</b>jump</li>
-        <li><b>Hold LMB / F</b>charge a stomp</li>
+        <li><b>Hold LMB / F</b>stomp</li>
         <li><b>Shift</b>anchor</li>
         <li><b>RMB</b>orbit</li>
-        <li><b>Wheel</b>zoom</li>
-        <li><b>F2</b>field inspector</li>
-        <li><b>Tab</b>inspector view</li>
+        <li><b>F2</b>inspector</li>
         <li><b>P</b>pause</li>
-        <li><b>R</b>reset</li>
+        <li><b>R</b>restart</li>
       </ul>
     </div>
 

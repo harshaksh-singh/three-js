@@ -1,104 +1,64 @@
 import { describe, expect, it } from 'vitest';
-import { THE_DRUM } from '../../src/sim/arenas';
-import { SIM_DT } from '../../src/sim/constants';
-import { drumLayout } from '../../src/sim/layout';
 import { PLAYER } from '../../src/sim/player';
-import { ROLLER, type Roller } from '../../src/sim/roller';
-import { Simulation } from '../../src/sim/simulation';
-import { RollerSpawner } from '../../src/sim/spawner';
-
-function run(sim: Simulation, seconds: number, eachStep?: (step: number) => void): void {
-  for (let n = 0; n < Math.round(seconds / SIM_DT); n++) {
-    eachStep?.(n);
-    sim.step();
-  }
-}
-
-/** A settled arena with one Roller that has landed and can be broken. */
-function withRoller(x: number, z = 0): { sim: Simulation; roller: Roller } {
-  const sim = new Simulation(drumLayout(THE_DRUM));
-  run(sim, 3);
-  const roller = sim.spawnRoller(x, z);
-  return { sim, roller };
-}
-
-/** Takes away a Roller's drive for one test, so only the floor moves it. */
-function limp<T>(body: () => T): T {
-  const accel = ROLLER.accel;
-  ROLLER.accel = 0;
-  try {
-    return body();
-  } finally {
-    ROLLER.accel = accel;
-  }
-}
-
-/** Makes Rollers impossible to shatter for one test, to look at something else. */
-function unbreakable<T>(body: () => T): T {
-  const load = ROLLER.breakingLoad;
-  ROLLER.breakingLoad = Infinity;
-  try {
-    return body();
-  } finally {
-    ROLLER.breakingLoad = load;
-  }
-}
-
-function distance(sim: Simulation, roller: Roller): number {
-  return Math.hypot(roller.ball.x - sim.player.ball.x, roller.ball.z - sim.player.ball.z);
-}
+import { ROLLER } from '../../src/sim/roller';
+import type { Simulation } from '../../src/sim/simulation';
+import { distance, limp, run, tame, unbreakable, withEnemy } from './enemyHelpers';
 
 describe('a Roller', () => {
   it('survives being dropped onto the arena', () => {
-    const { sim, roller } = withRoller(8);
-    run(sim, 3);
-    expect(sim.rollers).toContain(roller);
-    expect(roller.broken).toBe(false);
+    const { sim, enemy } = withEnemy('roller', 8);
+    run(sim, 2);
+    expect(sim.enemies).toContain(enemy);
+    expect(enemy.broken).toBe(false);
   });
 
   it('heads for the player', () => {
-    const { sim, roller } = withRoller(10, 3);
+    const { sim, enemy } = withEnemy('roller', 10, 3);
     run(sim, 1.5);
-    const before = distance(sim, roller);
-    run(sim, 2);
-    expect(distance(sim, roller)).toBeLessThan(before - 4);
+    const before = distance(sim, enemy);
+    run(sim, 1.5);
+    expect(distance(sim, enemy)).toBeLessThan(before - 3);
   });
 
   it('keeps chasing when the player moves away', () => {
-    const { sim, roller } = withRoller(6);
-    run(sim, 1.5);
-    sim.input.moveZ = 1;
-    run(sim, 1);
-    sim.input.moveZ = 0;
-    run(sim, 0.5);
-    expect(roller.ball.vz).toBeGreaterThan(1);
+    tame(() => {
+      const { sim, enemy } = withEnemy('roller', 6);
+      run(sim, 1.5);
+      sim.input.moveZ = 1;
+      run(sim, 1);
+      sim.input.moveZ = 0;
+      run(sim, 0.5);
+      expect(enemy.ball.vz).toBeGreaterThan(1);
+    });
   });
 
   it('bumps into the player and does not pass through', () => {
-    const { sim, roller } = withRoller(5);
-    let closest = Infinity;
-    run(sim, 6, () => (closest = Math.min(closest, distance(sim, roller))));
+    tame(() => {
+      const { sim, enemy } = withEnemy('roller', 5);
+      let closest = Infinity;
+      run(sim, 6, () => (closest = Math.min(closest, distance(sim, enemy))));
 
-    expect(closest).toBeLessThan(PLAYER.radius + ROLLER.radius + 0.05);
-    expect(closest).toBeGreaterThan(PLAYER.radius + ROLLER.radius - 0.08);
+      expect(closest).toBeLessThan(PLAYER.radius + ROLLER.radius + 0.05);
+      expect(closest).toBeGreaterThan(PLAYER.radius + ROLLER.radius - 0.08);
+    });
   });
 
   it('cannot steer while it is in the air', () => {
-    const { sim, roller } = withRoller(9);
-    const vx = roller.ball.vx;
+    const { sim, enemy } = withEnemy('roller', 9);
+    const vx = enemy.ball.vx;
     run(sim, 0.3);
     // Still falling from its drop: nothing has pushed it sideways.
-    expect(roller.ball.grounded).toBe(false);
-    expect(roller.ball.vx).toBe(vx);
+    expect(enemy.ball.grounded).toBe(false);
+    expect(enemy.ball.vx).toBe(vx);
   });
 
   it('rolls into the dent under the player even with no drive of its own', () => {
     limp(() => {
-      const { sim, roller } = withRoller(4);
+      const { sim, enemy } = withEnemy('roller', 4);
       run(sim, 1.5);
-      const before = distance(sim, roller);
+      const before = distance(sim, enemy);
       run(sim, 3);
-      expect(distance(sim, roller)).toBeLessThan(before - 1);
+      expect(distance(sim, enemy)).toBeLessThan(before - 1);
     });
   });
 
@@ -106,16 +66,117 @@ describe('a Roller', () => {
     // No drive, so it cannot brake, and unbreakable, so only the edge can take it.
     limp(() =>
       unbreakable(() => {
-        const { sim, roller } = withRoller(8);
+        // Out on a diagonal, where the rim has a gap, and kicked straight through it.
+        const { sim, enemy } = withEnemy('roller', 6, 6);
         run(sim, 2);
-        roller.ball.kick(ROLLER.mass * 14, 0, 0);
+        enemy.ball.kick(ROLLER.mass * 10, 0, ROLLER.mass * 10);
         run(sim, 5);
 
         expect(sim.ringOuts).toBe(1);
         expect(sim.shattered).toBe(0);
-        expect(sim.rollers).toHaveLength(0);
+        expect(sim.enemies).toHaveLength(0);
       }),
     );
+  });
+});
+
+describe('ramming', () => {
+  /** Runs until a ram has connected and the collision has played out. */
+  function untilHit(sim: Simulation, limit = 8): boolean {
+    for (let n = 0; n < limit * 120; n++) {
+      sim.step();
+      if (sim.player.staggered) {
+        // The ram registers a hair before the balls touch; give them a moment to collide.
+        run(sim, 0.08);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  it('winds up, then launches at the player', () => {
+    const { sim, enemy } = withEnemy('roller', 6);
+    const seen = new Set<string>();
+    let fastest = 0;
+    run(sim, 6, () => {
+      seen.add(enemy.state);
+      fastest = Math.max(fastest, enemy.ball.speed);
+    });
+
+    expect(seen).toContain('windup');
+    expect(seen).toContain('dash');
+    expect(fastest).toBeGreaterThan(ROLLER.ramSpeed * 0.9);
+  });
+
+  it('does not ram before it has settled from its drop', () => {
+    const { sim, enemy } = withEnemy('roller', 2);
+    run(sim, 1);
+    expect(enemy.state).toBe('chase');
+  });
+
+  it('knocks the player away and takes its grip for a moment', () => {
+    const { sim } = withEnemy('roller', 6);
+    expect(untilHit(sim)).toBe(true);
+
+    const ball = sim.player.ball;
+    const from = { x: ball.x, z: ball.z };
+    expect(ball.speed).toBeGreaterThan(2.5);
+    run(sim, 1.5);
+    expect(Math.hypot(ball.x - from.x, ball.z - from.z)).toBeGreaterThan(1.5);
+    expect(sim.player.staggered).toBe(false);
+  });
+
+  it('cannot be steered out of while staggered', () => {
+    const { sim } = withEnemy('roller', 6);
+    expect(untilHit(sim)).toBe(true);
+
+    const ball = sim.player.ball;
+    const heading = Math.atan2(ball.vz, ball.vx);
+    // Steer hard against the knock; it should make no difference yet.
+    sim.input.moveX = -Math.cos(heading);
+    sim.input.moveZ = -Math.sin(heading);
+    run(sim, 0.2);
+    expect(sim.player.staggered).toBe(true);
+    expect(ball.vx * Math.cos(heading) + ball.vz * Math.sin(heading)).toBeGreaterThan(2);
+  });
+
+  it('empties a stomp that was being charged', () => {
+    const { sim } = withEnemy('roller', 6);
+    sim.input.stomp = true;
+    expect(untilHit(sim)).toBe(true);
+    expect(sim.player.charge).toBe(0);
+  });
+
+  it('barely moves an anchored player', () => {
+    unbreakable(() => {
+      const { sim, enemy } = withEnemy('roller', 6);
+      const ball = sim.player.ball;
+      let rammed = false;
+      run(sim, 5, () => {
+        // Anchor only for the ram itself; holding it all the time would run out of energy.
+        sim.input.anchor = enemy.state === 'windup' || enemy.state === 'dash';
+        if (enemy.state === 'dash' && distance(sim, enemy) < 1.3) rammed = true;
+      });
+
+      expect(rammed).toBe(true);
+      expect(sim.player.staggered).toBe(false);
+      expect(Math.hypot(ball.x, ball.z)).toBeLessThan(2);
+    });
+  });
+
+  it('misses a player who has moved out of the way', () => {
+    const { sim, enemy } = withEnemy('roller', 6);
+    let dashed = false;
+    run(sim, 6, () => {
+      // Sidestep as soon as it starts winding up.
+      if (enemy.state === 'windup') sim.input.moveZ = 1;
+      if (enemy.state === 'dash') dashed = true;
+      if (enemy.state === 'recover') sim.input.moveZ = 0;
+    });
+
+    expect(dashed).toBe(true);
+    expect(sim.player.staggered).toBe(false);
+    expect(sim.falls).toBe(0);
   });
 });
 
@@ -125,27 +186,27 @@ describe('breaking a Roller with the floor', () => {
 
   it('shatters one that is close to a full stomp', () => {
     limp(() => {
-      const { sim } = withRoller(4);
+      const { sim } = withEnemy('roller', 4);
       run(sim, 2);
       run(sim, 3, fullStomp(sim));
       expect(sim.shattered).toBe(1);
-      expect(sim.rollers).toHaveLength(0);
+      expect(sim.enemies).toHaveLength(0);
     });
   });
 
   it('leaves one that is far from the same stomp standing', () => {
     limp(() => {
-      const { sim, roller } = withRoller(10);
+      const { sim, enemy } = withEnemy('roller', 10);
       run(sim, 2);
       run(sim, 3, fullStomp(sim));
       expect(sim.shattered).toBe(0);
-      expect(roller.broken).toBe(false);
+      expect(enemy.broken).toBe(false);
     });
   });
 
   it('does not break one with a light tap, even up close', () => {
     limp(() => {
-      const { sim } = withRoller(4);
+      const { sim } = withEnemy('roller', 4);
       run(sim, 2);
       run(sim, 3, tap(sim));
       expect(sim.shattered).toBe(0);
@@ -155,14 +216,14 @@ describe('breaking a Roller with the floor', () => {
   it('hits harder the closer the Roller is', () => {
     const peak = (x: number) =>
       limp(() => {
-        const { sim, roller } = withRoller(x);
+        const { sim, enemy } = withEnemy('roller', x);
         run(sim, 2);
         // Keep it alive so the whole wave can be measured.
         let highest = 0;
         run(sim, 3, (n) => {
           sim.input.stomp = n < 60;
-          roller.broken = false;
-          highest = Math.max(highest, roller.load);
+          enemy.broken = false;
+          highest = Math.max(highest, enemy.load);
         });
         return highest;
       });
@@ -176,90 +237,24 @@ describe('breaking a Roller with the floor', () => {
   });
 
   it('breaks from the contact force alone: no force, no break', () => {
-    const { sim, roller } = withRoller(4);
+    const { sim, enemy } = withEnemy('roller', 4);
     run(sim, 2);
     // In the air nothing touches it, however violent the floor below.
-    roller.ball.place(roller.ball.x, 6, roller.ball.z);
-    sim.stomp(roller.ball.x, roller.ball.z, 5000, 1.5);
+    enemy.ball.place(enemy.ball.x, 6, enemy.ball.z);
+    sim.stomp(enemy.ball.x, enemy.ball.z, 5000, 1.5);
     run(sim, 0.3);
-    expect(roller.load).toBeLessThan(1);
-    expect(roller.broken).toBe(false);
+    expect(enemy.load).toBeLessThan(1);
+    expect(enemy.broken).toBe(false);
   });
-});
 
-describe('the spawner', () => {
-  it('feeds Rollers in one at a time up to its limit', () => {
-    const sim = new Simulation(drumLayout(THE_DRUM));
-    sim.spawner = new RollerSpawner(3, 1, 12);
-    unbreakable(() => {
-      run(sim, 0.9);
-      expect(sim.rollers).toHaveLength(0);
-      run(sim, 0.2);
-      expect(sim.rollers).toHaveLength(1);
-      run(sim, 6);
-      expect(sim.rollers).toHaveLength(3);
+  it('does not break itself by ramming', () => {
+    const { sim, enemy } = withEnemy('roller', 6);
+    let dashed = false;
+    run(sim, 5, () => {
+      if (enemy.state === 'windup') sim.input.moveZ = 1;
+      if (enemy.state === 'dash') dashed = true;
     });
-  });
-
-  it('drops them at different places round the arena', () => {
-    const sim = new Simulation(drumLayout(THE_DRUM));
-    sim.spawner = new RollerSpawner(3, 0.1, 12);
-    run(sim, 0.5);
-    const [a, b, c] = sim.rollers.map((r) => Math.atan2(r.ball.z, r.ball.x));
-    expect(Math.abs(a - b)).toBeGreaterThan(0.5);
-    expect(Math.abs(b - c)).toBeGreaterThan(0.5);
-  });
-
-  it('starts over on reset', () => {
-    const sim = new Simulation(drumLayout(THE_DRUM));
-    sim.spawner = new RollerSpawner(4, 0.5, 12);
-    run(sim, 3);
-    expect(sim.rollers.length).toBeGreaterThan(0);
-
-    sim.reset();
-
-    expect(sim.rollers).toHaveLength(0);
-    expect(sim.ringOuts + sim.shattered).toBe(0);
-    run(sim, 0.6);
-    expect(sim.rollers).toHaveLength(1);
-  });
-});
-
-describe('a crowd', () => {
-  it('stays stable with several Rollers and an active player', () => {
-    const sim = new Simulation(drumLayout(THE_DRUM));
-    sim.spawner = new RollerSpawner(6, 1.5, 12);
-    run(sim, 40, (n) => {
-      const beat = n % 300;
-      sim.input.moveX = Math.cos(n / 170);
-      sim.input.moveZ = Math.sin(n / 110);
-      sim.input.jump = beat < 3;
-      sim.input.stomp = beat > 120 && beat < 220;
-    });
-
-    expect(sim.membrane.peakHeight()).toBeLessThan(3);
-    expect(Number.isFinite(sim.membrane.energy().total)).toBe(true);
-    expect(sim.rollers.length).toBeLessThanOrEqual(6);
-    // Something was fought: at least one enemy is gone one way or the other.
-    expect(sim.shattered + sim.ringOuts).toBeGreaterThan(0);
-    for (const roller of sim.rollers) expect(Number.isFinite(roller.ball.y)).toBe(true);
-  });
-
-  it('is repeatable', () => {
-    const outcome = () => {
-      const sim = new Simulation(drumLayout(THE_DRUM));
-      sim.spawner = new RollerSpawner(4, 1, 12);
-      run(sim, 12, (n) => {
-        sim.input.moveX = n % 240 < 120 ? 1 : -1;
-        sim.input.stomp = n % 200 > 100;
-      });
-      return {
-        x: sim.player.ball.x,
-        shattered: sim.shattered,
-        ringOuts: sim.ringOuts,
-        rollers: sim.rollers.map((r) => r.ball.x),
-      };
-    };
-    expect(outcome()).toEqual(outcome());
+    expect(dashed).toBe(true);
+    expect(sim.shattered).toBe(0);
   });
 });

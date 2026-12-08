@@ -228,10 +228,21 @@ describe('stomping', () => {
   });
 });
 
+/** Lets the anchor be held for as long as a test needs. */
+function freeAnchor<T>(body: () => T): T {
+  const drain = PLAYER.anchorDrain;
+  PLAYER.anchorDrain = 0;
+  try {
+    return body();
+  } finally {
+    PLAYER.anchorDrain = drain;
+  }
+}
+
 describe('anchoring', () => {
   it('makes the ball heavier and its dent deeper', () => {
     const light = play(idle, 12);
-    const heavy = play((input) => (input.anchor = true), 12);
+    const heavy = freeAnchor(() => play((input) => (input.anchor = true), 12));
 
     expect(heavy.sim.player.ball.mass).toBe(PLAYER.anchoredMass);
     const sample = createSurfaceSample();
@@ -273,6 +284,136 @@ describe('anchoring', () => {
       input.stomp = n > 240 && n < 365;
     }, 6);
     expect(anchored.waveSpeed).toBeLessThan(plain.waveSpeed);
+  });
+});
+
+describe('energy', () => {
+  function settled(): Simulation {
+    const sim = new Simulation(drumLayout(THE_DRUM));
+    for (let n = 0; n < 240; n++) sim.step();
+    return sim;
+  }
+
+  function stomp(sim: Simulation, holdSteps: number): void {
+    sim.input.stomp = true;
+    for (let n = 0; n < holdSteps; n++) sim.step();
+    sim.input.stomp = false;
+    sim.step();
+  }
+
+  it('starts full', () => {
+    expect(settled().player.energy).toBe(1);
+  });
+
+  it('is spent by a stomp, more for a longer charge', () => {
+    const tap = settled();
+    stomp(tap, 2);
+    const full = settled();
+    stomp(full, 130);
+
+    expect(tap.player.energy).toBeLessThan(1 - PLAYER.stompBase + 0.02);
+    expect(tap.player.energy).toBeGreaterThan(1 - PLAYER.stompBase - 0.05);
+    expect(full.player.energy).toBeCloseTo(1 - PLAYER.stompBase - PLAYER.stompPerCharge, 2);
+  });
+
+  it('comes back over time', () => {
+    const sim = settled();
+    stomp(sim, 130);
+    const spent = sim.player.energy;
+    for (let n = 0; n < 120; n++) sim.step();
+    expect(sim.player.energy).toBeCloseTo(spent + PLAYER.energyRegen, 2);
+
+    for (let n = 0; n < 120 * 5; n++) sim.step();
+    expect(sim.player.energy).toBe(1);
+  });
+
+  it('caps the charge at what is left to pay for it', () => {
+    const sim = settled();
+    stomp(sim, 130);
+    // Straight into a second stomp with only part of the reserve left.
+    sim.input.stomp = true;
+    for (let n = 0; n < 130; n++) sim.step();
+
+    const affordable = (sim.player.energy - PLAYER.stompBase) / PLAYER.stompPerCharge;
+    expect(sim.player.charge).toBeLessThan(0.4);
+    expect(sim.player.charge).toBeCloseTo(affordable, 5);
+  });
+
+  it('refuses a stomp when there is not enough for even a tap', () => {
+    const sim = settled();
+    sim.player.energy = PLAYER.stompBase / 2;
+    const before = sim.player.ball.vy;
+    sim.input.stomp = true;
+    for (let n = 0; n < 5; n++) sim.step();
+
+    expect(sim.player.charge).toBe(0);
+    sim.input.stomp = false;
+    sim.step();
+    expect(sim.player.ball.vy).toBeGreaterThan(before - 0.5);
+  });
+
+  it('is spent by a dive, and a dive needs enough of it', () => {
+    const dive = (energy: number) => {
+      const sim = settled();
+      sim.player.energy = energy;
+      let plunge = 0;
+      let lowest = energy;
+      for (let n = 0; n < 150; n++) {
+        sim.input.jump = n < 3;
+        // Early in the jump, before much energy has trickled back.
+        sim.input.stomp = n > 25 && n < 29;
+        sim.step();
+        plunge = Math.min(plunge, sim.player.ball.vy);
+        lowest = Math.min(lowest, sim.player.energy);
+      }
+      return { plunge, lowest };
+    };
+
+    const able = dive(1);
+    const empty = dive(0);
+    expect(able.plunge).toBeLessThan(-PLAYER.diveSpeed);
+    expect(able.lowest).toBeCloseTo(1 - PLAYER.diveCost, 2);
+    // With nothing in reserve the press is ignored and the ball just falls.
+    expect(empty.plunge).toBeGreaterThan(-PLAYER.diveSpeed);
+  });
+
+  it('drains while anchored and drops the anchor when it runs out', () => {
+    const sim = settled();
+    sim.input.anchor = true;
+    for (let n = 0; n < 120; n++) sim.step();
+    expect(sim.player.anchored).toBe(true);
+    expect(sim.player.energy).toBeCloseTo(1 - PLAYER.anchorDrain, 1);
+
+    let lowest = 1;
+    for (let n = 0; n < 120 * 4 && sim.player.anchored; n++) {
+      sim.step();
+      lowest = Math.min(lowest, sim.player.energy);
+    }
+    expect(lowest).toBeLessThan(1e-6);
+    expect(sim.player.anchored).toBe(false);
+    expect(sim.player.ball.mass).toBe(PLAYER.mass);
+  });
+
+  it('does not re-anchor until the key has been let go', () => {
+    const sim = settled();
+    sim.input.anchor = true;
+    for (let n = 0; n < 120 * 6; n++) sim.step();
+    expect(sim.player.anchored).toBe(false);
+    // Still holding: energy trickles back but the anchor stays up.
+    expect(sim.player.energy).toBeGreaterThan(0.2);
+
+    sim.input.anchor = false;
+    sim.step();
+    sim.input.anchor = true;
+    for (let n = 0; n < 10; n++) sim.step();
+    expect(sim.player.anchored).toBe(true);
+  });
+
+  it('is refilled when the ball is put back on the arena', () => {
+    const sim = settled();
+    stomp(sim, 130);
+    sim.reset();
+    expect(sim.player.energy).toBe(1);
   });
 });
 

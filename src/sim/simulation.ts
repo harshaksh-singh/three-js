@@ -1,12 +1,14 @@
 import type { Ball } from './ball';
 import { GRAVITY, SIM_DT } from './constants';
 import { pressOnMembrane } from './contact';
+import type { Director } from './director';
+import { DROP_HEIGHT, type Enemy, type EnemyContext, type EnemyKind } from './enemy';
+import { HOPPER, Hopper } from './hopper';
 import type { ArenaLayout } from './layout';
 import { Membrane, createSurfaceSample } from './membrane';
 import { RAPIER } from './physics';
 import { Player, noInput, type PlayerInput } from './player';
 import { ROLLER, Roller } from './roller';
-import type { RollerSpawner } from './spawner';
 
 /** A ball that drops this far below the arena is gone. */
 const FALL_LIMIT = -15;
@@ -22,9 +24,9 @@ export class Simulation {
   readonly world: RAPIER.World;
   readonly player: Player;
   /** Enemies currently on, or falling past, the arena. */
-  readonly rollers: Roller[] = [];
-  /** Optional source of new enemies. */
-  spawner: RollerSpawner | null = null;
+  readonly enemies: Enemy[] = [];
+  /** Runs rounds and lives. Without one the arena is a sandbox with no rules. */
+  director: Director | null = null;
 
   /** What the player is asking for. Set it before each step. */
   input: PlayerInput = noInput();
@@ -39,6 +41,8 @@ export class Simulation {
 
   private readonly balls: Ball[] = [];
   private readonly sample = createSurfaceSample();
+  private readonly context: EnemyContext;
+  private readonly idle = noInput();
 
   constructor(layout: ArenaLayout) {
     this.membrane = new Membrane(layout, SIM_DT);
@@ -50,6 +54,7 @@ export class Simulation {
 
     this.player = new Player(this.world, 0, 0);
     this.balls.push(this.player.ball);
+    this.context = { player: this.player, membrane: this.membrane, sample: createSurfaceSample() };
   }
 
   /** Simulated time in seconds. */
@@ -68,25 +73,32 @@ export class Simulation {
     return this.membrane.applyImpulse(x, z, -Math.abs(impulse), radius);
   }
 
-  /** Drops a Roller in above a point on the arena. */
-  spawnRoller(x: number, z: number): Roller {
-    const floor = this.membrane.sample(x, z, this.sample).height;
-    const roller = new Roller(this.world, x, floor + ROLLER.radius + ROLLER.dropHeight, z);
-    this.rollers.push(roller);
-    this.balls.push(roller.ball);
-    return roller;
+  /** Drops an enemy in above a point on the arena. */
+  spawn(kind: EnemyKind, x: number, z: number): Enemy {
+    const tuning = kind === 'hopper' ? HOPPER : ROLLER;
+    const y = this.membrane.sample(x, z, this.sample).height + tuning.radius + DROP_HEIGHT;
+    const enemy =
+      kind === 'hopper'
+        ? new Hopper(this.world, tuning, x, y, z)
+        : new Roller(this.world, tuning, x, y, z);
+    this.enemies.push(enemy);
+    this.balls.push(enemy.ball);
+    return enemy;
   }
 
   step(): void {
-    this.spawner?.update(this);
-    this.player.update(this.input, this.membrane, SIM_DT);
-    for (const roller of this.rollers) roller.update(this.player.ball);
+    this.director?.update(this);
+
+    // Once the game is lost the ball no longer answers to the keyboard.
+    const lost = this.director?.phase === 'lost';
+    this.player.update(lost ? this.idle : this.input, this.membrane, SIM_DT);
+    for (const enemy of this.enemies) enemy.update(this.context);
 
     // Forces are worked out from the state at the start of the step, then the
     // membrane and the balls both advance with them. Each side gets exactly
     // the push the other side gave.
     for (const ball of this.balls) pressOnMembrane(ball, this.membrane, this.sample);
-    for (const roller of this.rollers) roller.feel();
+    for (const enemy of this.enemies) enemy.feel();
     this.membrane.step();
     for (const ball of this.balls) ball.pushForces(SIM_DT);
     this.world.step();
@@ -94,15 +106,16 @@ export class Simulation {
 
     if (this.player.ball.y < FALL_LIMIT) {
       this.falls++;
-      this.placePlayer();
+      if (this.director?.playerFell() ?? true) this.placePlayer();
+      else this.parkPlayer();
     }
-    for (let i = this.rollers.length - 1; i >= 0; i--) {
-      const roller = this.rollers[i];
-      if (roller.broken) {
-        this.removeRoller(i);
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const enemy = this.enemies[i];
+      if (enemy.broken) {
+        this.removeEnemy(i);
         this.shattered++;
-      } else if (roller.ball.y < FALL_LIMIT) {
-        this.removeRoller(i);
+      } else if (enemy.ball.y < FALL_LIMIT) {
+        this.removeEnemy(i);
         this.ringOuts++;
       }
     }
@@ -110,8 +123,8 @@ export class Simulation {
   }
 
   reset(): void {
-    while (this.rollers.length > 0) this.removeRoller(this.rollers.length - 1);
-    this.spawner?.reset();
+    while (this.enemies.length > 0) this.removeEnemy(this.enemies.length - 1);
+    this.director?.reset();
     this.ringOuts = 0;
     this.shattered = 0;
     this.membrane.reset();
@@ -126,15 +139,23 @@ export class Simulation {
     this.world.free();
   }
 
-  private removeRoller(index: number): void {
-    const [roller] = this.rollers.splice(index, 1);
-    this.balls.splice(this.balls.indexOf(roller.ball), 1);
-    this.world.removeRigidBody(roller.ball.rigid);
+  private removeEnemy(index: number): void {
+    const [enemy] = this.enemies.splice(index, 1);
+    this.balls.splice(this.balls.indexOf(enemy.ball), 1);
+    this.world.removeRigidBody(enemy.ball.rigid);
   }
 
   private placePlayer(): void {
     const ball = this.player.ball;
     this.player.clear();
+    ball.rigid.setGravityScale(1, true);
     ball.place(0, this.membrane.sample(0, 0, this.sample).height + ball.radius, 0);
+  }
+
+  /** With no lives left the ball is held far below the arena, out of everyone's way. */
+  private parkPlayer(): void {
+    this.player.clear();
+    this.player.ball.place(0, FALL_LIMIT + 1, 0);
+    this.player.ball.rigid.setGravityScale(0, true);
   }
 }

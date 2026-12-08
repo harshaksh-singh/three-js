@@ -1,14 +1,15 @@
 import * as THREE from 'three';
+import type { Arc } from '../sim/layout';
 
 /**
  * Everything around the arena that is only there to be looked at: stars, a
  * dim glow far below the membrane and the frame that holds its rim.
  */
-export function createBackdrop(rimRadius: number): THREE.Group {
+export function createBackdrop(rimRadius: number, gaps: readonly Arc[] = []): THREE.Group {
   const group = new THREE.Group();
   group.add(createStars(1400, 260));
   group.add(createAbyssGlow(rimRadius * 5));
-  group.add(createRimFrame(rimRadius));
+  group.add(createRimFrame(rimRadius, gaps));
   return group;
 }
 
@@ -75,36 +76,63 @@ function createAbyssGlow(radius: number): THREE.Mesh {
   return mesh;
 }
 
-/** The ring the membrane is stretched over, with a lit strip along its top. */
-function createRimFrame(radius: number): THREE.Group {
+/**
+ * The frame the membrane is stretched over, with a lit strip along its top.
+ * It is built only where the rim is clamped, so a gap in the rim shows as a
+ * gap in the frame.
+ */
+function createRimFrame(radius: number, gaps: readonly Arc[]): THREE.Group {
   const frame = new THREE.Group();
+  const hullMaterial = new THREE.MeshBasicMaterial({ color: 0x0a0e18 });
+  const stripMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.1, 0.62, 0.95) });
+  const turn = Math.PI * 2;
 
-  // The hull overlaps the outer edge of the membrane, the way a drum hoop does.
-  const hull = new THREE.Mesh(
-    new THREE.TorusGeometry(radius + 0.2, 0.62, 14, 180),
-    new THREE.MeshBasicMaterial({ color: 0x0a0e18 }),
-  );
-  hull.rotation.x = Math.PI / 2;
-  hull.position.y = -0.3;
-  frame.add(hull);
+  // The clamped stretches run from the end of one gap to the start of the next.
+  const sorted = [...gaps].sort((a, b) => a.angle - b.angle);
+  const spans: { from: number; length: number }[] = [];
+  if (sorted.length === 0) {
+    spans.push({ from: 0, length: turn });
+  } else {
+    sorted.forEach((gap, index) => {
+      const next = sorted[(index + 1) % sorted.length];
+      const from = gap.angle + gap.width / 2;
+      const until = next.angle - next.width / 2 + (index === sorted.length - 1 ? turn : 0);
+      spans.push({ from, length: until - from });
+    });
+  }
 
-  const strip = new THREE.Mesh(
-    new THREE.TorusGeometry(radius + 0.2, 0.045, 6, 220),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.1, 0.62, 0.95) }),
-  );
-  strip.rotation.x = Math.PI / 2;
-  strip.position.y = 0.33;
-  frame.add(strip);
+  for (const span of spans) {
+    // The hull overlaps the outer edge of the membrane, the way a drum hoop does.
+    const hull = new THREE.Mesh(
+      new THREE.TorusGeometry(radius + 0.2, 0.62, 14, 60, span.length),
+      hullMaterial,
+    );
+    const strip = new THREE.Mesh(
+      new THREE.TorusGeometry(radius + 0.2, 0.045, 6, 80, span.length),
+      stripMaterial,
+    );
+    // A torus arc starts on +X and sweeps towards +Y; laid flat that sweep
+    // has to run towards +Z to match the arena's angles.
+    for (const [mesh, height] of [
+      [hull, -0.3],
+      [strip, 0.33],
+    ] as const) {
+      mesh.rotation.set(Math.PI / 2, 0, span.from);
+      mesh.position.y = height;
+      frame.add(mesh);
+    }
+  }
 
   // Struts running down into the dark, so the arena reads as a built thing.
   const strutGeometry = new THREE.CylinderGeometry(0.12, 0.3, 46, 6);
   const strutMaterial = new THREE.MeshBasicMaterial({ color: 0x070a12 });
-  const struts = 12;
-  for (let i = 0; i < struts; i++) {
-    const angle = (i / struts) * Math.PI * 2;
-    const strut = new THREE.Mesh(strutGeometry, strutMaterial);
-    strut.position.set(Math.cos(angle) * (radius + 0.9), -23.5, Math.sin(angle) * (radius + 0.9));
-    frame.add(strut);
+  for (const span of spans) {
+    for (const along of [0.2, 0.8]) {
+      const angle = span.from + span.length * along;
+      const strut = new THREE.Mesh(strutGeometry, strutMaterial);
+      strut.position.set(Math.cos(angle) * (radius + 0.9), -23.5, Math.sin(angle) * (radius + 0.9));
+      frame.add(strut);
+    }
   }
   return frame;
 }

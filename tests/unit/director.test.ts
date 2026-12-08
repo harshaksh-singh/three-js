@@ -1,0 +1,301 @@
+import { describe, expect, it } from 'vitest';
+import { THE_DRUM } from '../../src/sim/arenas';
+import { Director, RULES } from '../../src/sim/director';
+import { drumLayout } from '../../src/sim/layout';
+import { ROUNDS, type Round } from '../../src/sim/rounds';
+import { Simulation } from '../../src/sim/simulation';
+import { run, unbreakable } from './enemyHelpers';
+
+const TWO_ROUNDS: Round[] = [
+  { title: 'one', arrivals: [{ after: 0, kind: 'roller', count: 2, every: 0.5 }] },
+  {
+    title: 'two',
+    arrivals: [
+      { after: 0, kind: 'hopper', count: 1, every: 1 },
+      { after: 1, kind: 'roller', count: 1, every: 1 },
+    ],
+  },
+];
+
+function game(rounds: readonly Round[] = TWO_ROUNDS): { sim: Simulation; director: Director } {
+  const sim = new Simulation(drumLayout(THE_DRUM));
+  const director = new Director(rounds);
+  sim.director = director;
+  return { sim, director };
+}
+
+/** Breaks every enemy on the arena, as a perfect stomp would. */
+function breakAll(sim: Simulation): void {
+  for (const enemy of sim.enemies) enemy.broken = true;
+  sim.step();
+}
+
+/** Throws the player off the arena and waits for the fall to register. */
+function dropPlayer(sim: Simulation): void {
+  const falls = sim.falls;
+  sim.player.ball.place(40, 0, 0);
+  for (let n = 0; n < 600 && sim.falls === falls; n++) sim.step();
+}
+
+describe('rounds', () => {
+  it('does nothing until the game is started', () => {
+    const { sim, director } = game();
+    run(sim, 5);
+    expect(director.phase).toBe('ready');
+    expect(sim.enemies).toHaveLength(0);
+  });
+
+  it('announces a round before its enemies arrive', () => {
+    const { sim, director } = game();
+    director.start();
+    run(sim, RULES.introTime - 0.2);
+    expect(director.phase).toBe('intro');
+    expect(sim.enemies).toHaveLength(0);
+
+    run(sim, 0.4);
+    expect(director.phase).toBe('fight');
+    expect(sim.enemies).toHaveLength(1);
+  });
+
+  it('brings enemies in on schedule', () => {
+    unbreakable(() => {
+      const { sim, director } = game();
+      director.start();
+      run(sim, RULES.introTime + 0.1);
+      expect(sim.enemies).toHaveLength(1);
+      expect(director.waiting).toBe(1);
+
+      run(sim, 0.5);
+      expect(sim.enemies).toHaveLength(2);
+      expect(director.waiting).toBe(0);
+    });
+  });
+
+  it('is cleared only when every enemy has arrived and gone', () => {
+    const { sim, director } = game();
+    director.start();
+    run(sim, RULES.introTime + 0.1);
+
+    breakAll(sim);
+    // One is down but another is still due.
+    expect(director.phase).toBe('fight');
+
+    run(sim, 0.6);
+    breakAll(sim);
+    sim.step();
+    expect(director.phase).toBe('cleared');
+  });
+
+  it('moves on to the next round after a pause', () => {
+    const { sim, director } = game();
+    director.start();
+    run(sim, RULES.introTime + 0.7);
+    breakAll(sim);
+    sim.step();
+    expect(director.phase).toBe('cleared');
+
+    run(sim, RULES.clearedTime + 0.1);
+    expect(director.round).toBe(1);
+    expect(director.phase).toBe('intro');
+
+    run(sim, RULES.introTime + 0.1);
+    expect(sim.enemies.map((enemy) => enemy.kind)).toEqual(['hopper']);
+  });
+
+  it('is won when the last round is cleared', () => {
+    const { sim, director } = game();
+    director.start();
+    for (let round = 0; round < TWO_ROUNDS.length; round++) {
+      // Keep breaking whatever turns up until the round gives out.
+      for (let n = 0; n < 4000 && director.round === round && !director.over; n++) {
+        for (const enemy of sim.enemies) enemy.broken = true;
+        sim.step();
+      }
+    }
+    expect(director.phase).toBe('won');
+    expect(director.over).toBe(true);
+    expect(sim.shattered).toBe(4);
+  });
+
+  it('never has more than the limit alive at once', () => {
+    unbreakable(() => {
+      const crowd: Round[] = [
+        { title: 'crowd', arrivals: [{ after: 0, kind: 'roller', count: 14, every: 0.05 }] },
+      ];
+      const { sim, director } = game(crowd);
+      sim.input.anchor = true;
+      director.start();
+      let most = 0;
+      run(sim, RULES.introTime + 3, () => (most = Math.max(most, sim.enemies.length)));
+
+      expect(most).toBe(RULES.mostAlive);
+      expect(director.waiting).toBe(14 - RULES.mostAlive);
+    });
+  });
+
+  it('drops enemies in away from the player', () => {
+    const { sim, director } = game([
+      { title: 'ring', arrivals: [{ after: 0, kind: 'roller', count: 6, every: 0.1 }] },
+    ]);
+    // Park the player out near where enemies arrive.
+    sim.player.ball.place(RULES.spawnRing - 1, 0.6, 0);
+    sim.input.anchor = true;
+    director.start();
+
+    const seen = new Set<object>();
+    let nearest = Infinity;
+    run(sim, RULES.introTime + 1, () => {
+      for (const enemy of sim.enemies) {
+        if (seen.has(enemy)) continue;
+        seen.add(enemy);
+        nearest = Math.min(
+          nearest,
+          Math.hypot(enemy.ball.x - sim.player.ball.x, enemy.ball.z - sim.player.ball.z),
+        );
+      }
+    });
+
+    expect(seen.size).toBe(6);
+    expect(nearest).toBeGreaterThanOrEqual(RULES.spawnClearance - 0.5);
+  });
+});
+
+describe('lives', () => {
+  it('costs a life to fall off during a round, and puts the player back', () => {
+    const { sim, director } = game();
+    director.start();
+    run(sim, RULES.introTime + 0.1);
+
+    dropPlayer(sim);
+
+    expect(director.lives).toBe(RULES.lives - 1);
+    expect(director.phase).toBe('fight');
+    expect(Math.hypot(sim.player.ball.x, sim.player.ball.z)).toBeLessThan(1);
+    expect(sim.player.shielded).toBe(true);
+  });
+
+  it('costs nothing to fall off before the game has started', () => {
+    const { sim, director } = game();
+    dropPlayer(sim);
+    expect(director.lives).toBe(RULES.lives);
+    expect(director.phase).toBe('ready');
+  });
+
+  it('is lost when the last life goes', () => {
+    const { sim, director } = game();
+    director.start();
+    run(sim, RULES.introTime + 0.1);
+    for (let life = 0; life < RULES.lives; life++) dropPlayer(sim);
+
+    expect(director.lives).toBe(0);
+    expect(director.phase).toBe('lost');
+    expect(director.over).toBe(true);
+  });
+
+  it('takes the ball out of play once lost', () => {
+    const { sim, director } = game();
+    director.start();
+    run(sim, RULES.introTime + 0.1);
+    for (let life = 0; life < RULES.lives; life++) dropPlayer(sim);
+
+    const falls = sim.falls;
+    sim.input.moveX = 1;
+    sim.input.jump = true;
+    run(sim, 3);
+
+    expect(sim.falls).toBe(falls);
+    expect(sim.player.ball.y).toBeLessThan(-5);
+    expect(director.phase).toBe('lost');
+  });
+
+  it('stops sending enemies once lost', () => {
+    unbreakable(() => {
+      const { sim, director } = game();
+      director.start();
+      run(sim, RULES.introTime + 0.1);
+      for (let life = 0; life < RULES.lives; life++) dropPlayer(sim);
+      const waiting = director.waiting;
+      run(sim, 3);
+      expect(director.waiting).toBe(waiting);
+    });
+  });
+
+  it('starts afresh after a reset', () => {
+    const { sim, director } = game();
+    director.start();
+    run(sim, RULES.introTime + 0.1);
+    for (let life = 0; life < RULES.lives; life++) dropPlayer(sim);
+
+    sim.reset();
+
+    expect(director.phase).toBe('ready');
+    expect(director.lives).toBe(RULES.lives);
+    expect(director.round).toBe(0);
+    expect(sim.enemies).toHaveLength(0);
+    run(sim, 1);
+    expect(sim.player.ball.grounded).toBe(true);
+
+    director.start();
+    run(sim, RULES.introTime + 0.1);
+    expect(sim.enemies).toHaveLength(1);
+  });
+});
+
+describe('the campaign', () => {
+  it('has eight rounds that open with Rollers only', () => {
+    expect(ROUNDS).toHaveLength(8);
+    expect(ROUNDS[0].arrivals.every((arrival) => arrival.kind === 'roller')).toBe(true);
+    expect(ROUNDS.some((round) => round.arrivals.some((a) => a.kind === 'hopper'))).toBe(true);
+  });
+
+  it('gets bigger as it goes', () => {
+    const size = (round: Round) => round.arrivals.reduce((sum, a) => sum + a.count, 0);
+    expect(size(ROUNDS[7])).toBeGreaterThan(size(ROUNDS[0]) * 3);
+    for (const round of ROUNDS) {
+      expect(size(round)).toBeGreaterThan(0);
+      expect(round.title.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('refuses to run with no rounds', () => {
+    expect(() => new Director([])).toThrow();
+  });
+
+  it('stays stable through a long, busy fight', () => {
+    const { sim, director } = game(ROUNDS.slice(5));
+    director.start();
+    run(sim, 60, (n) => {
+      const beat = n % 300;
+      sim.input.moveX = Math.cos(n / 170);
+      sim.input.moveZ = Math.sin(n / 110);
+      sim.input.jump = beat < 3;
+      sim.input.stomp = beat > 120 && beat < 240;
+    });
+
+    expect(sim.membrane.peakHeight()).toBeLessThan(3);
+    expect(Number.isFinite(sim.membrane.energy().total)).toBe(true);
+    expect(sim.enemies.length).toBeLessThanOrEqual(RULES.mostAlive);
+    expect(sim.shattered + sim.ringOuts).toBeGreaterThan(3);
+    for (const enemy of sim.enemies) expect(Number.isFinite(enemy.ball.y)).toBe(true);
+  });
+
+  it('plays out the same way twice', () => {
+    const outcome = () => {
+      const { sim, director } = game(ROUNDS);
+      director.start();
+      run(sim, 25, (n) => {
+        sim.input.moveX = n % 240 < 120 ? 0.7 : -0.7;
+        sim.input.stomp = n % 260 > 130;
+      });
+      return {
+        x: sim.player.ball.x,
+        round: director.round,
+        lives: director.lives,
+        shattered: sim.shattered,
+        ringOuts: sim.ringOuts,
+        enemies: sim.enemies.map((enemy) => enemy.ball.x),
+      };
+    };
+    expect(outcome()).toEqual(outcome());
+  });
+});

@@ -142,3 +142,16 @@ describe('contact between a loose ball and the membrane', () => {
     expect(Math.abs(left.x - right.x)).toBeLessThan(1.6);
   });
 });
+
+describe('a ball underneath the membrane', () => {
+  it('is not pushed on at all', () => {
+    const b = bench(drum());
+    const ball = b.add(0, -5, 0);
+
+    b.run(0.5);
+
+    expect(ball.grounded).toBe(false);
+    expect(ball.vy).toBeLessThan(-4);
+    expect(b.membrane.peakHeight()).toBe(0);
+  });
+});

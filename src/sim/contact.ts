@@ -44,7 +44,8 @@ export function pressOnMembrane(ball: Ball, membrane: Membrane, scratch: Surface
     const nz = -surface.slopeZ * scale;
 
     const depth = ball.radius - (ball.y - surface.height) * ny;
-    if (depth > 0) {
+    // A ball whose whole body is below the surface is under the arena, not on it.
+    if (depth > 0 && depth < ball.radius * 2) {
       // Speed at which the surface and the ball approach each other along the normal.
       const closing = (surface.velocity - ball.vy) * ny - ball.vx * nx - ball.vz * nz;
       const push = CONTACT.stiffness * depth + CONTACT.damping * closing;

@@ -95,6 +95,8 @@ export class AudioEngine {
   private chargeGain!: GainNode;
   private rumbleGain!: GainNode;
 
+  private shownCharge = 0;
+  private shownRumble = 0;
   private mood: Mood = 'menu';
   private step = 0;
   private nextStepAt = 0;
@@ -159,6 +161,8 @@ export class AudioEngine {
     if (paused) {
       this.chargeGain.gain.setTargetAtTime(0, this.context.currentTime, 0.03);
       this.rumbleGain.gain.setTargetAtTime(0, this.context.currentTime, 0.05);
+      this.shownCharge = 0;
+      this.shownRumble = 0;
     }
   }
 
@@ -169,6 +173,9 @@ export class AudioEngine {
    */
   setCharge(charge: number): void {
     if (!this.context || !this.chargeTone || this.paused) return;
+    // Called every frame; only bother the audio clock when the value has really moved.
+    if (Math.abs(charge - this.shownCharge) < 0.01 && charge > 0 === this.shownCharge > 0) return;
+    this.shownCharge = charge;
     const now = this.context.currentTime;
     this.chargeTone.frequency.setTargetAtTime(70 + 250 * charge, now, 0.03);
     this.chargeGain.gain.setTargetAtTime(charge > 0 ? 0.05 + 0.09 * charge : 0, now, 0.03);
@@ -182,6 +189,8 @@ export class AudioEngine {
   setRumble(energy: number): void {
     if (!this.context || this.paused) return;
     const level = Math.min(0.2, Math.sqrt(Math.max(energy, 0)) / 420);
+    if (Math.abs(level - this.shownRumble) < 0.004) return;
+    this.shownRumble = level;
     this.rumbleGain.gain.setTargetAtTime(level, this.context.currentTime, 0.12);
   }
 

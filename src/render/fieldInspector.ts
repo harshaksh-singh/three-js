@@ -15,6 +15,14 @@ export interface InspectorStats {
   time: number;
   /** Average cost of one simulation step in milliseconds. */
   stepMs: number;
+  /** Frames per second, averaged over the last couple of seconds. */
+  fps: number;
+  /** Longest recent frame in milliseconds. */
+  worstFrameMs: number;
+  /** Time the game's own code takes per frame, in milliseconds. */
+  scriptMs: number;
+  /** Share of full resolution being rendered. */
+  renderScale: number;
   paused: boolean;
   /** Surface values under the cursor, if it is over the membrane. */
   probe: (SurfaceSample & { x: number; z: number }) | null;
@@ -128,6 +136,9 @@ export class FieldInspector {
     const lines = [
       `tick     ${stats.tick}${stats.paused ? '  (paused)' : ''}`,
       `time     ${stats.time.toFixed(2)} s`,
+      `fps      ${stats.fps.toFixed(0)}  (worst frame ${stats.worstFrameMs.toFixed(1)} ms)`,
+      `script   ${stats.scriptMs.toFixed(2)} ms per frame`,
+      `render   ${Math.round(stats.renderScale * 100)}% resolution`,
       `step     ${stats.stepMs.toFixed(3)} ms`,
       `courant  ${this.membrane.courant.toFixed(3)} / ${COURANT_LIMIT.toFixed(3)}`,
       `energy   ${energy.total.toFixed(1)} J`,

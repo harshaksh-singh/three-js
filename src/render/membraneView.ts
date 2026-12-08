@@ -72,12 +72,17 @@ export class MembraneView {
     this.sync(0);
   }
 
-  /** Copies the current solver state to the GPU. Call once per rendered frame. */
-  sync(time: number): void {
-    const { height, velocity } = this.membrane;
+  /**
+   * Copies the solver state to the GPU. Call once per rendered frame.
+   *
+   * @param blend how far to draw the surface between its previous step and its latest, 0 to 1
+   */
+  sync(time: number, blend = 1): void {
+    const { height, previousHeight, velocity } = this.membrane;
     const data = this.fieldData;
     for (let i = 0, o = 0; i < height.length; i++, o += 2) {
-      data[o] = height[i];
+      const before = previousHeight[i];
+      data[o] = before + (height[i] - before) * blend;
       data[o + 1] = velocity[i];
     }
     this.fieldTexture.needsUpdate = true;

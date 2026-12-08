@@ -41,6 +41,18 @@ export interface GameSnapshot {
   bossPlates: number | null;
 }
 
+export interface PerfSnapshot {
+  fps: number;
+  /** Longest recent frame, in milliseconds. */
+  worstFrameMs: number;
+  /** Time the game's own code takes per frame, in milliseconds. */
+  scriptMs: number;
+  /** Share of full resolution being rendered. */
+  renderScale: number;
+  /** Average cost of one simulation step, in milliseconds. */
+  stepMs: number;
+}
+
 /**
  * A small handle on the running simulation, reachable from the browser
  * console as `window.taut`. The end-to-end tests drive the game through it.
@@ -57,6 +69,7 @@ export interface DebugApi {
   score(): { shattered: number; ringOuts: number; falls: number };
   game(): GameSnapshot;
   audio(): AudioSnapshot;
+  perf(): PerfSnapshot;
   /** Overrides the keyboard until `release()` is called. */
   hold(input: Partial<PlayerInput>): void;
   release(): void;
@@ -75,6 +88,7 @@ declare global {
 export function installDebugApi(
   sim: Simulation,
   audio: AudioEngine,
+  perf: () => PerfSnapshot,
 ): () => Partial<PlayerInput> | null {
   let forced: Partial<PlayerInput> | null = null;
 
@@ -110,6 +124,7 @@ export function installDebugApi(
       bossPlates: sim.director?.boss(sim)?.plates ?? null,
     }),
     audio: () => audio.snapshot(),
+    perf,
     hold: (input) => (forced = input),
     release: () => (forced = null),
   };

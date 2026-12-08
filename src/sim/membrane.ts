@@ -51,6 +51,8 @@ export class Membrane {
   readonly height: Float32Array;
   /** Vertical velocity in m/s, one value per node. */
   readonly velocity: Float32Array;
+  /** Heights as they were one step earlier. Views blend between the two for smooth motion. */
+  readonly previousHeight: Float32Array;
   readonly cells: Uint8Array;
   readonly materials: Uint8Array;
 
@@ -87,6 +89,7 @@ export class Membrane {
     this.materials = layout.materials.slice();
     this.height = new Float32Array(count);
     this.velocity = new Float32Array(count);
+    this.previousHeight = new Float32Array(count);
     this.speedSq = new Float32Array(count);
     this.drag = new Float32Array(count);
     this.invDensity = new Float32Array(count);
@@ -174,6 +177,7 @@ export class Membrane {
   step(): void {
     const { height, velocity, linked, speedSq, drag, push, free, size, dt } = this;
     const k = dt / (this.spacing * this.spacing);
+    this.previousHeight.set(height);
 
     // Velocity first, from the old heights, then heights from the new
     // velocity. Doing it in this order is what keeps the energy bounded.
@@ -199,6 +203,7 @@ export class Membrane {
 
   /** Returns the membrane to rest. */
   reset(): void {
+    this.previousHeight.fill(0);
     this.height.fill(0);
     this.velocity.fill(0);
     this.push.fill(0);

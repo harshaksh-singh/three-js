@@ -419,6 +419,42 @@ describe('energy', () => {
   });
 });
 
+describe('what counts as an attack', () => {
+  /** Steps on which the ball reported having made an attack. */
+  function attacks(script: Script, seconds = 3): number {
+    const sim = new Simulation(drumLayout(THE_DRUM));
+    for (let n = 0; n < 240; n++) sim.step();
+    let count = 0;
+    for (let n = 0; n < Math.round(seconds / SIM_DT); n++) {
+      script(sim.input, n);
+      sim.step();
+      if (sim.player.madeWave) count++;
+    }
+    return count;
+  }
+
+  it('a stomp is one', () => {
+    expect(attacks(stompFor(60))).toBe(1);
+  });
+
+  it('a jump is not, and neither is landing from it', () => {
+    expect(attacks(jump)).toBe(0);
+  });
+
+  it('landing from a dive is one', () => {
+    expect(
+      attacks((input, n) => {
+        input.jump = n < 3;
+        input.stomp = n > 50 && n < 54;
+      }),
+    ).toBe(1);
+  });
+
+  it('a jump still shakes the floor', () => {
+    expect(play(jump).waveSpeed).toBeGreaterThan(play(idle).waveSpeed * 4);
+  });
+});
+
 describe('everything together', () => {
   it('stays stable through a long run of jumps, dives, stomps and anchoring', () => {
     const trace = play((input, n) => {

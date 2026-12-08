@@ -369,11 +369,10 @@ body {
   position: absolute;
   top: 26px;
   right: 30px;
-  width: 258px;
+  width: 276px;
   padding: 10px;
   border: 1px solid var(--line);
   background: rgba(3, 7, 16, 0.82);
-  backdrop-filter: blur(4px);
 }
 
 .inspector[hidden] {

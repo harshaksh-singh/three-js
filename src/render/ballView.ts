@@ -21,8 +21,16 @@ export class BallView {
     this.object.add(this.shell);
   }
 
-  update(ball: Ball, dt: number): void {
-    this.object.position.set(ball.x, ball.y, ball.z);
+  /**
+   * @param dt seconds since the last frame, for the rolling
+   * @param blend how far to draw it between its previous step and its latest, 0 to 1
+   */
+  update(ball: Ball, dt: number, blend = 1): void {
+    this.object.position.set(
+      ball.previousX + (ball.x - ball.previousX) * blend,
+      ball.previousY + (ball.y - ball.previousY) * blend,
+      ball.previousZ + (ball.z - ball.previousZ) * blend,
+    );
 
     const speed = Math.hypot(ball.vx, ball.vz);
     if (speed > 1e-3) {

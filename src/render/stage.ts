@@ -16,6 +16,7 @@ export class Stage {
   private readonly controls: OrbitControls;
   private readonly composer: EffectComposer;
   private readonly bloom: UnrealBloomPass;
+  private scale = 1;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
@@ -65,10 +66,21 @@ export class Stage {
     window.addEventListener('resize', () => this.resize());
   }
 
+  /**
+   * Renders at a share of full resolution. The picture is stretched back to
+   * fill the window, so lowering this trades sharpness for speed.
+   */
+  setScale(scale: number): void {
+    if (scale === this.scale) return;
+    this.scale = scale;
+    this.resize();
+  }
+
   resize(): void {
     const width = this.canvas.clientWidth || window.innerWidth;
     const height = this.canvas.clientHeight || window.innerHeight;
-    const pixelRatio = Math.min(window.devicePixelRatio, 2);
+    // Above 1.5 device pixels per CSS pixel the extra sharpness is hard to see and costs a lot.
+    const pixelRatio = Math.min(window.devicePixelRatio, 1.5) * this.scale;
 
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();

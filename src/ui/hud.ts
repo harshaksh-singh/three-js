@@ -17,8 +17,19 @@ function byId(id: string): HTMLElement {
   return element;
 }
 
+/** Changes an element's text only if it is different, so an unchanged HUD costs nothing. */
+function setText(element: HTMLElement, text: string): void {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+/** What each row of pips last showed, so unchanged rows are left alone. */
+const pipState = new WeakMap<HTMLElement, string>();
+
 /** Makes sure a row holds exactly `count` pips and marks all but the first `lit` as spent. */
 function setPips(row: HTMLElement, count: number, lit: number): void {
+  const state = `${count}:${lit}`;
+  if (pipState.get(row) === state) return;
+  pipState.set(row, state);
   while (row.children.length < count) row.append(document.createElement('i'));
   while (row.children.length > count) row.lastElementChild!.remove();
   Array.from(row.children).forEach((pip, index) => pip.classList.toggle('spent', index >= lit));
@@ -49,6 +60,8 @@ export class Hud {
   private readonly difficulty = byId('difficulty');
   private readonly sound = byId('sound');
 
+  private shownEnergy = -1;
+  private shownDifficulty = '';
   private lastPhase: Phase | null = null;
   private lastLives = 0;
   private bannerLeft = 0;
@@ -61,20 +74,25 @@ export class Hud {
     setPips(this.lives, director.startingLives, director.lives);
 
     // Red when there is not enough left for even a tap of a stomp.
-    this.energy.style.transform = `scaleX(${sim.player.energy.toFixed(3)})`;
-    this.energy.parentElement!.classList.toggle('low', sim.player.energy < PLAYER.stompBase);
+    const energy = Math.round(sim.player.energy * 200) / 200;
+    if (energy !== this.shownEnergy) {
+      this.shownEnergy = energy;
+      this.energy.style.transform = `scaleX(${energy})`;
+      this.energy.parentElement!.classList.toggle('low', energy < PLAYER.stompBase);
+    }
 
-    this.round.textContent = playing
-      ? `Round ${director.round + 1} / ${director.rounds.length} · ${round.title}`
-      : '';
-    this.left.textContent = playing ? `Enemies ${sim.enemies.length + director.waiting}` : '';
-    this.broken.textContent = String(sim.shattered);
-    this.ringOuts.textContent = String(sim.ringOuts);
+    setText(
+      this.round,
+      playing ? `Round ${director.round + 1} / ${director.rounds.length} · ${round.title}` : '',
+    );
+    setText(this.left, playing ? `Enemies ${sim.enemies.length + director.waiting}` : '');
+    setText(this.broken, String(sim.shattered));
+    setText(this.ringOuts, String(sim.ringOuts));
 
     const boss = playing ? director.boss(sim) : null;
-    this.boss.hidden = boss === null;
+    if (this.boss.hidden !== (boss === null)) this.boss.hidden = boss === null;
     if (boss) {
-      this.bossName.textContent = BOSS_NAMES[boss.kind] ?? '';
+      setText(this.bossName, BOSS_NAMES[boss.kind] ?? '');
       setPips(this.bossPlates, boss.tuning.plates, boss.plates);
     }
 
@@ -93,9 +111,12 @@ export class Hud {
     }
     this.lastLives = director.lives;
 
-    for (const option of Array.from(this.difficulty.children)) {
-      const level = (option as HTMLElement).dataset.level;
-      option.classList.toggle('chosen', level === director.difficulty);
+    if (director.difficulty !== this.shownDifficulty) {
+      this.shownDifficulty = director.difficulty;
+      for (const option of Array.from(this.difficulty.children)) {
+        const level = (option as HTMLElement).dataset.level;
+        option.classList.toggle('chosen', level === director.difficulty);
+      }
     }
 
     if (this.bannerLeft > 0) {

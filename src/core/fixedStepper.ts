@@ -34,6 +34,15 @@ export class FixedStepper {
     return steps;
   }
 
+  /**
+   * How far the present moment is between the last step taken and the next
+   * one, from 0 to 1. Drawing with positions blended by this much keeps
+   * motion even when the display and the simulation tick at different rates.
+   */
+  get alpha(): number {
+    return Math.min(this.carry / this.dt, 1);
+  }
+
   reset(): void {
     this.carry = 0;
   }

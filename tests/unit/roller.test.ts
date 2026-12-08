@@ -305,6 +305,30 @@ describe('things that do not break a Roller', () => {
     });
   });
 
+  it('the player jumping right next to it', () => {
+    tame(() => {
+      const { sim, enemy } = withEnemy('roller', 2);
+      run(sim, 2.5);
+      // Jump after jump, with the Roller pressed up against the ball.
+      run(sim, 8, (n) => (sim.input.jump = n % 160 < 3));
+
+      expect(sim.shattered).toBe(0);
+      expect(sim.enemies).toContain(enemy);
+    });
+  });
+
+  it('but a dive onto the same spot does break it', () => {
+    tame(() => {
+      const { sim } = withEnemy('roller', 2);
+      run(sim, 2.5);
+      run(sim, 4, (n) => {
+        sim.input.jump = n < 3;
+        sim.input.stomp = n > 50 && n < 54;
+      });
+      expect(sim.shattered).toBe(1);
+    });
+  });
+
   it('a stomp that died away before it arrived', () => {
     limp(() => {
       const { sim, enemy } = withEnemy('roller', 4);

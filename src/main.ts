@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { cueForPhase, moodFor, panFor } from './audio/cues';
 import { AudioEngine } from './audio/engine';
 import { FixedStepper } from './core/fixedStepper';
+import { FrameMeter } from './core/frameMeter';
+import { QualityGovernor } from './core/qualityGovernor';
 import { installDebugApi } from './debugApi';
 import { Controls } from './input/controls';
 import { SurfacePicker } from './input/surfacePicker';
@@ -12,15 +14,16 @@ import { FieldInspector } from './render/fieldInspector';
 import { MembraneView } from './render/membraneView';
 import { Stage } from './render/stage';
 import { THE_DRUM } from './sim/arenas';
+import type { Ball } from './sim/ball';
 import { SIM_DT } from './sim/constants';
 import { Director, type Difficulty, type Phase } from './sim/director';
-import type { Enemy } from './sim/enemy';
+import type { Enemy, EnemyKind } from './sim/enemy';
 import { Hopper } from './sim/hopper';
 import { drumLayout } from './sim/layout';
 import { createSurfaceSample } from './sim/membrane';
 import { loadPhysics } from './sim/physics';
 import { PLAYER } from './sim/player';
-import { ROLLER } from './sim/kinds';
+import { ROLLER, TUNING } from './sim/kinds';
 import { ROUNDS } from './sim/rounds';
 import { Simulation } from './sim/simulation';
 import { Hud } from './ui/hud';
@@ -76,7 +79,30 @@ async function start(): Promise<void> {
   const inspector = new FieldInspector(hudRoot, sim.membrane);
   const stepper = new FixedStepper(SIM_DT);
   const audio = new AudioEngine();
-  const forcedInput = installDebugApi(sim, audio);
+  const meter = new FrameMeter();
+  const governor = new QualityGovernor();
+  let scriptMs = 0;
+  const forcedInput = installDebugApi(sim, audio, () => ({
+    fps: meter.fps,
+    worstFrameMs: meter.worst,
+    scriptMs,
+    renderScale: governor.scale,
+    stepMs,
+  }));
+
+  // The first time a kind of object is drawn, the graphics card has to build
+  // its shader, which freezes the picture for a moment. Do that for every
+  // kind of enemy now, behind the start screen, and not in the middle of a fight.
+  const rehearsal = (Object.keys(TUNING) as EnemyKind[]).map(
+    (kind) => new EnemyView(kind, TUNING[kind].radius),
+  );
+  for (const extra of rehearsal) stage.scene.add(extra.object);
+  bursts.spawn(0, -500, 0);
+  stage.renderer.compile(stage.scene, stage.camera);
+  for (const extra of rehearsal) {
+    stage.scene.remove(extra.object);
+    extra.dispose();
+  }
 
   // Browsers only let sound start from a key press or a click.
   const unlockAudio = (): void => audio.unlock();
@@ -134,7 +160,6 @@ async function start(): Promise<void> {
         hud.setPaused(paused);
         audio.playCue(paused ? 'pause' : 'resume');
         audio.setPaused(paused);
-        stepper.reset();
         break;
       case 'Digit1':
       case 'Digit2':
@@ -156,10 +181,27 @@ async function start(): Promise<void> {
     event.preventDefault();
   });
 
+  /** A ball's position blended between its previous step and its latest. */
+  const blended = { x: 0, y: 0, z: 0 };
+  function blend(ball: Ball, by: number): void {
+    blended.x = ball.previousX + (ball.x - ball.previousX) * by;
+    blended.y = ball.previousY + (ball.y - ball.previousY) * by;
+    blended.z = ball.previousZ + (ball.z - ball.previousZ) * by;
+  }
+
+  let frameCount = 0;
+
   function frame(now: number): void {
-    const elapsed = Math.min((now - previous) / 1000, 0.25);
+    const frameMs = now - previous;
+    const elapsed = Math.min(frameMs / 1000, 0.25);
     previous = now;
     const shown = paused ? 0 : elapsed;
+    const startedAt = performance.now();
+    frameCount++;
+
+    // Keep the frame rate up by giving ground on resolution, if the machine needs it.
+    meter.add(frameMs);
+    if (governor.observe(frameMs)) stage.setScale(governor.scale);
 
     stage.heading(heading);
     controls.read(heading, sim.input);
@@ -172,6 +214,10 @@ async function start(): Promise<void> {
       const cost = (performance.now() - before) / steps;
       stepMs += (cost - stepMs) * 0.05;
     }
+    // The simulation moves in fixed steps that do not line up with frames.
+    // Everything is drawn part-way between its last two steps, so motion is
+    // even whatever the display's refresh rate.
+    const between = stepper.alpha;
 
     // Sound: one effect per thing that happened, placed left or right by where it was.
     for (const event of sim.drainEvents()) {
@@ -183,19 +229,23 @@ async function start(): Promise<void> {
     lastPhase = director.phase;
     audio.setMood(moodFor(director.phase, bossRound));
     audio.setCharge(sim.player.charge);
-    audio.setRumble(sim.membrane.energy().total);
+    // The rumble changes slowly; working out the floor's energy every frame would be wasted.
+    if (frameCount % 4 === 0) audio.setRumble(sim.membrane.energy().total);
 
     const ball = sim.player.ball;
     const inPlay = director.phase !== 'lost';
     playerView.object.visible = inPlay;
-    playerView.update(ball, shown);
+    playerView.update(ball, shown, between);
     playerView.show(sim.player.charge, sim.player.anchored, sim.player.staggered);
-    if (inPlay) stage.follow(ball.x, ball.z, elapsed);
+    blend(ball, between);
+    const playerX = blended.x;
+    const playerZ = blended.z;
+    if (inPlay) stage.follow(playerX, playerZ, elapsed);
 
     view.clearShadows();
     if (inPlay) {
-      sim.membrane.sample(ball.x, ball.z, ground);
-      view.addShadow(ball.x, ball.z, ball.radius, ball.y - ball.radius - ground.height);
+      sim.membrane.sample(playerX, playerZ, ground);
+      view.addShadow(playerX, playerZ, ball.radius, blended.y - ball.radius - ground.height);
     }
 
     for (const enemy of sim.enemies) {
@@ -206,7 +256,7 @@ async function start(): Promise<void> {
         stage.scene.add(enemyView.object);
       }
       const body = enemy.ball;
-      enemyView.update(body, shown);
+      enemyView.update(body, shown, between);
       enemyView.show({
         // Edges brighten from resting load (1) up to the point a plate would go.
         strain: (enemy.load - 1) / (enemy.tuning.breakingLoad - 1),
@@ -217,8 +267,9 @@ async function start(): Promise<void> {
         hit: enemy.guarded,
         time: now / 1000,
       });
-      sim.membrane.sample(body.x, body.z, ground);
-      view.addShadow(body.x, body.z, body.radius, body.y - body.radius - ground.height);
+      blend(body, between);
+      sim.membrane.sample(blended.x, blended.z, ground);
+      view.addShadow(blended.x, blended.z, body.radius, blended.y - body.radius - ground.height);
     }
     for (const [enemy, enemyView] of enemyViews) {
       if (sim.enemies.includes(enemy)) continue;
@@ -234,25 +285,34 @@ async function start(): Promise<void> {
     // While a stomp charges, a ring on the floor shows about how far it will reach.
     if (inPlay && sim.player.charge > 0) {
       const reach = stompReach(sim.player.charge, director.threat);
-      view.showReticle(ball.x, ball.z, Math.max(reach, ball.radius), sim.player.charge);
+      view.showReticle(playerX, playerZ, Math.max(reach, ball.radius), sim.player.charge);
     } else {
       view.hideReticle();
     }
 
-    const over = pointer.inside && picker.pick(pointer.x, pointer.y, hit);
-    if (over) sim.membrane.sample(hit.x, hit.z, probe);
-
-    view.sync(now / 1000);
+    view.sync(now / 1000, between);
     hud.update(sim, director, elapsed);
-    inspector.update({
-      tick: sim.tick,
-      time: sim.time,
-      stepMs,
-      paused,
-      probe: over ? { ...probe, x: hit.x, z: hit.z } : null,
-      player: ball,
-    });
+
+    // The inspector is a debugging tool; none of its work is done while it is closed.
+    if (inspector.visible) {
+      const over = pointer.inside && picker.pick(pointer.x, pointer.y, hit);
+      if (over) sim.membrane.sample(hit.x, hit.z, probe);
+      inspector.update({
+        tick: sim.tick,
+        time: sim.time,
+        stepMs,
+        fps: meter.fps,
+        worstFrameMs: meter.worst,
+        scriptMs,
+        renderScale: governor.scale,
+        paused,
+        probe: over ? { ...probe, x: hit.x, z: hit.z } : null,
+        player: ball,
+      });
+    }
+
     stage.render();
+    scriptMs += (performance.now() - startedAt - scriptMs) * 0.05;
     requestAnimationFrame(frame);
   }
 

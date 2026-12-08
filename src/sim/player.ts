@@ -107,8 +107,10 @@ export class Player {
   /** Reserve that stomps and dives spend, 0 to 1. */
   energy = 1;
   /**
-   * True on a step in which the ball has just sent a shockwave into the
-   * floor: a stomp, a jump's push-off, or a landing after real time in the air.
+   * True on a step in which the ball has just made an attack: a stomp
+   * released on the floor, or the landing from a dive. Only these can break
+   * enemies. A plain jump and its landing still shake the floor, and a
+   * Hopper will still jump at them, but they are not attacks.
    */
   madeWave = false;
   /** What it has done this step that is worth reporting. The simulation empties this. */
@@ -166,9 +168,10 @@ export class Player {
     // Just after leaving the surface still counts, so a press a moment late is not lost.
     const supported = ball.airSteps <= PLAYER.graceSteps;
 
-    // Coming down after a proper flight hits the floor as hard as a stomp does.
-    this.madeWave = ball.grounded && this.stepsInAir > PLAYER.flightSteps;
-    if (this.madeWave) {
+    // Coming down after a proper flight. It only counts as an attack if it was a dive.
+    const landed = ball.grounded && this.stepsInAir > PLAYER.flightSteps;
+    this.madeWave = landed && this.dived;
+    if (landed) {
       this.cues.push({ type: 'land', strength: Math.min(1, Math.abs(this.fallSpeed) / 11) });
     }
     this.stepsInAir = ball.airSteps;
@@ -280,7 +283,6 @@ export class Player {
   }
 
   private startJump(): void {
-    this.madeWave = true;
     this.cues.push({ type: 'jump' });
     this.pushSteps = PLAYER.jumpPushSteps;
     this.jumpBuffer = 0;

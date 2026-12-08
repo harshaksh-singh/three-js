@@ -25,6 +25,10 @@ export class Ball {
   x = 0;
   y = 0;
   z = 0;
+  // Where it was one step earlier. Views blend between the two for smooth motion.
+  previousX = 0;
+  previousY = 0;
+  previousZ = 0;
   vx = 0;
   vy = 0;
   vz = 0;
@@ -62,6 +66,9 @@ export class Ball {
     this.collider = world.createCollider(shape, this.rigid);
 
     this.pull();
+    this.previousX = this.x;
+    this.previousY = this.y;
+    this.previousZ = this.z;
   }
 
   get mass(): number {
@@ -98,6 +105,10 @@ export class Ball {
     this.support = 0;
     this.depth = 0;
     this.pull();
+    // It was moved, not rolled: there is nothing to blend from.
+    this.previousX = this.x;
+    this.previousY = this.y;
+    this.previousZ = this.z;
   }
 
   /** Hands the force collected this step to the engine. */
@@ -110,6 +121,9 @@ export class Ball {
 
   /** Copies position and velocity back from the engine. */
   pull(): void {
+    this.previousX = this.x;
+    this.previousY = this.y;
+    this.previousZ = this.z;
     const p = this.rigid.translation();
     const v = this.rigid.linvel();
     this.x = p.x;

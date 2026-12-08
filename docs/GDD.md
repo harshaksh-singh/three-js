@@ -156,17 +156,31 @@ from below, and charges that explode as a point impulse.
 
 ## 8. Upgrades
 
-Upgrades change the physics the player commands, not only its numbers.
+After each cleared round the player picks one of three upgrades. Upgrades change numbers the
+player's physics already uses, not only damage.
 
-| Upgrade      | Effect                                                           |
-| ------------ | ---------------------------------------------------------------- |
-| Echo         | Each stomp repeats after 0.6 s, so the player can self-interfere |
-| Phased Heel  | Narrower, longer slam beam                                       |
-| Dead Weight  | Anchor makes a deeper well                                       |
-| Counterphase | Wider parry window                                               |
-| Featherfall  | Higher jump, heavier landing                                     |
-| Peg Belt     | Carry two pegs                                                   |
-| Tuning Fork  | Charged stomps briefly show where waves will focus               |
+Built:
+
+| Upgrade       | Effect                                                               |
+| ------------- | -------------------------------------------------------------------- |
+| Echo          | Each stomp repeats 1.3 s later at 60%, timed for a Hopper's recovery |
+| Heavy Heel    | Stomp impulse up 15% a level                                         |
+| Deep Reserves | Energy refills 30% faster a level                                    |
+| Quick Charge  | Charge time down 20% a level                                         |
+| Iron Grip     | Loss of grip after a ram down 35% a level                            |
+| Ballast       | Anchoring costs 40% less energy a level                              |
+| Featherfall   | Jump 20% higher; dives are free                                      |
+| Second Wind   | One more life                                                        |
+
+Planned, and waiting on mechanics that do not exist yet: Phased Heel (a narrower, longer
+aimed slam), Counterphase (a wider parry window), Peg Belt (carry two pegs) and Tuning Fork
+(show where waves will focus).
+
+### Score
+
+Points per enemy by kind, half as much again for a ring-out, a bonus per round that grows
+with the round's number, and a bonus per life left on winning. Difficulty scales all of it.
+The best eight games are kept in the browser.
 
 ## 9. Arenas
 

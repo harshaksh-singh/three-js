@@ -23,7 +23,8 @@ enemy including two bosses, and a twenty-round campaign that can be won or lost.
 | Enemies: Roller, Hopper, Brute; ramming              | Done        |
 | Bosses: the Warden and the Tyrant                    | Done        |
 | Twenty rounds, lives, difficulty, winning and losing | Done        |
-| More materials, tears, upgrades, more arenas         | Not started |
+| Upgrades between rounds, score, high-score table     | Done        |
+| More materials, tears, more arenas                   | Not started |
 | Sound effects and music                              | Done        |
 
 ## How to play
@@ -66,6 +67,29 @@ Enemies get faster, quicker to ram and a little harder to break with every round
 - **Mind the gaps.** Most of the rim is clamped and will usually turn you back. The four
   glowing gaps have no rim: get knocked through one and you are gone.
 - **Your dent pulls things in.** Enemies slide towards you, which gathers them for one stomp.
+
+### Upgrades
+
+After each round you are offered three upgrades. Press `1`, `2` or `3` to take one; the next
+round starts when you have chosen.
+
+| Upgrade       | What it does                                                       | Times |
+| ------------- | ------------------------------------------------------------------ | ----- |
+| Echo          | Each stomp repeats a moment later at 60% strength. Catches Hoppers | 2     |
+| Heavy Heel    | Stomps hit 15% harder and reach further                            | 2     |
+| Deep Reserves | Energy refills 30% faster                                          | 3     |
+| Quick Charge  | Stomps charge 20% faster                                           | 2     |
+| Iron Grip     | A ram takes your grip for 35% less time                            | 2     |
+| Ballast       | Anchoring uses 40% less energy                                     | 2     |
+| Featherfall   | Jump 20% higher, and dives cost no energy                          | 1     |
+| Second Wind   | Gain a life                                                        | 2     |
+
+### Score
+
+You score for every enemy (more for bigger ones, and half as much again for knocking one off
+the edge), for each round cleared, and for lives left if you win. Hard is worth more than
+Normal, and Easy less. Your best eight games are kept in the browser and shown on the start
+and end screens.
 
 ### Sound
 
@@ -111,21 +135,21 @@ Then open the address Vite prints, normally http://localhost:5173.
 
 ### Controls
 
-| Input                     | Action                                                  |
-| ------------------------- | ------------------------------------------------------- |
-| `W` `A` `S` `D` or arrows | Roll                                                    |
-| `Space`                   | Jump. Pushing off kicks the floor; landing hits it      |
-| Hold left mouse or `F`    | Charge a stomp; release to slam. In the air: dive       |
-| Hold `Shift`              | Anchor: twice the weight, a deeper dent, slow           |
-| Right mouse button        | Orbit the camera                                        |
-| Mouse wheel               | Zoom                                                    |
-| `F2`                      | Show or hide the field inspector                        |
-| `Tab`                     | Switch the inspector between height / velocity / layout |
-| `Enter`                   | Start, or play again once a game is over                |
-| `1` `2` `3`               | Difficulty, on the start screen                         |
-| `P`                       | Pause and resume                                        |
-| `M`                       | Sound on or off (remembered)                            |
-| `R`                       | Back to the start screen                                |
+| Input                     | Action                                                    |
+| ------------------------- | --------------------------------------------------------- |
+| `W` `A` `S` `D` or arrows | Roll                                                      |
+| `Space`                   | Jump. Pushing off kicks the floor; landing hits it        |
+| Hold left mouse or `F`    | Charge a stomp; release to slam. In the air: dive         |
+| Hold `Shift`              | Anchor: twice the weight, a deeper dent, slow             |
+| Right mouse button        | Orbit the camera                                          |
+| Mouse wheel               | Zoom                                                      |
+| `F2`                      | Show or hide the field inspector                          |
+| `Tab`                     | Switch the inspector between height / velocity / layout   |
+| `Enter`                   | Start, or play again once a game is over                  |
+| `1` `2` `3`               | Difficulty on the start screen; an upgrade between rounds |
+| `P`                       | Pause and resume                                          |
+| `M`                       | Sound on or off (remembered)                              |
+| `R`                       | Back to the start screen                                  |
 
 ## Scripts
 

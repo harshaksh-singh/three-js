@@ -269,6 +269,24 @@ Two measurements set the Drum's shape.
   difficulty levels set where it starts, how far it climbs and how many lives there are.
   Bosses are tuned by hand and are not hardened.
 
+### Upgrades and score
+
+Upgrades are data (`sim/upgrades.ts`): a list, and one function that turns the levels taken
+so far into a set of multipliers (`Boosts`). The player reads those multipliers wherever it
+already used the matching number, so an upgrade is never a special case in the player's code.
+The Director owns the levels and hands the player its boosts each step.
+
+- After a cleared round the Director enters an `upgrade` phase and waits for `choose()`.
+- Offers come from a small seeded generator, not `Math.random`, so the same game offers the
+  same upgrades and a test can rely on it.
+- Echo is the one upgrade with behaviour of its own: a released stomp queues weaker copies
+  that fire later, through the same kick as the original.
+
+The Director also keeps the score, since it already sees every enemy go and every round end.
+The high-score table is outside the simulation, in `ui/scores.ts`: pure functions for
+inserting and validating entries, and a thin wrapper around the browser's storage that is
+passed in, so the logic is tested without a browser.
+
 ### How the difficulty was set
 
 Balance was checked by playing the whole campaign with scripted players, since a change that

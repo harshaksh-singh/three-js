@@ -30,10 +30,7 @@ export const THE_DRUM: DrumOptions = {
   gaps: [0.5, 1.5, 2.5, 3.5].map((quarter) => ({ angle: quarter * QUARTER, width: 0.7 })),
 };
 
-/**
- * The Raft. Rails at the two short ends reflect a wave back down the length of the floor.
- * The long sides are open, and a wave that reaches one flicks whatever is standing there.
- */
+// Rails at the short ends send a wave back down the floor. The long sides are open.
 const THE_RAFT: RaftOptions = {
   size: 96,
   spacing: 0.32,
@@ -46,10 +43,7 @@ const THE_RAFT: RaftOptions = {
   ],
 };
 
-/**
- * Whisper Hall. Drumskin loses so little that a ring spreading from one focus of the
- * ellipse, about ten metres out along the long axis, closes in again on the other.
- */
+// Drumskin loses so little that a ring spreading from one focus closes in again on the other.
 const WHISPER_HALL: EllipseOptions = {
   size: 96,
   spacing: 0.32,
@@ -60,7 +54,6 @@ const WHISPER_HALL: EllipseOptions = {
   gaps: [1, 3].map((quarter) => ({ angle: quarter * QUARTER, width: 0.5 })),
 };
 
-/** The Ring. The Drum with its middle cut out, so there is a drop on the inside as well. */
 const THE_RING: RingOptions = {
   size: 96,
   spacing: 0.32,
@@ -74,11 +67,8 @@ const THE_RING: RingOptions = {
   ],
 };
 
-/**
- * The Glasshouse. Three panes of glass that are gone for good once broken. They stop
- * 0.7 m short of the ring where enemies drop in, so a broken pane never leaves an enemy
- * arriving over a hole.
- */
+// The panes stop short of the ring where enemies drop in, so a broken pane never leaves an
+// enemy arriving over a hole.
 const THE_GLASSHOUSE: DrumOptions = {
   size: 96,
   spacing: 0.32,
@@ -96,20 +86,19 @@ const THE_GLASSHOUSE: DrumOptions = {
   ],
 };
 
-/** Everything the game needs to know about a place to fight. */
 export interface Arena {
   id: string;
   name: string;
-  /** One line for the start screen: what is different about fighting here. */
+  /** For the start screen. */
   blurb: string;
   build(): ArenaLayout;
-  /** Where the player starts and is put back after a fall. Must be on free membrane. */
+  /** Also where the player is put back after a fall. Must be on free membrane. */
   start: { x: number; z: number };
-  /** Distance from the centre at which enemies drop in, metres. Must be on free membrane all round. */
+  /** Metres from the centre. Must be on free membrane all round. */
   spawnRing: number;
-  /** Furthest the floor reaches from the centre, metres. For the camera and for placing sound. */
+  /** Metres from the centre to the furthest floor. For the camera and for placing sound. */
   reach: number;
-  /** The round frame to draw around it, for arenas that are a clamped circle. */
+  /** For arenas that are a clamped circle. */
   frame?: { radius: number; gaps: readonly Arc[] };
 }
 

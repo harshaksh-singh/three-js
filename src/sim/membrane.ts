@@ -9,7 +9,6 @@ import { MATERIALS, densityOf, type Material } from './materials';
 export const COURANT_LIMIT = Math.SQRT1_2;
 
 export interface SurfaceSample {
-  /** Cell type of the nearest node. */
   cell: number;
   height: number;
   /** m/s */
@@ -67,13 +66,11 @@ export class Membrane {
   private readonly push: Float32Array;
   private free = new Uint32Array(0);
   private maxSpeed = 0;
-  /** Free nodes of a material that can tear. Empty in most arenas, which then pay nothing. */
+  /** Empty in most arenas, which then pay nothing. */
   private fragile = new Uint32Array(0);
-  /** Metres, one per node. Only read for fragile nodes. */
   private readonly tearsAt: Float32Array;
-  /** Every node torn since the last reset, so that a reset can put them back. */
+  /** Torn since the last reset, so a reset can mend them. */
   private readonly lost: number[] = [];
-  /** Scratch space for `dropShards`, one per node. */
   private readonly hold: Uint8Array;
   private version = 0;
 
@@ -124,7 +121,7 @@ export class Membrane {
     return this.free.length;
   }
 
-  /** Goes up every time `refresh()` runs, so a view can tell that the layout has changed. */
+  /** Goes up whenever the layout is rebuilt, so a view can tell. */
   get layoutVersion(): number {
     return this.version;
   }
@@ -221,7 +218,7 @@ export class Membrane {
     if (this.fragile.length > 0) this.tear();
   }
 
-  /** Back to a flat membrane, with everything that tore since the last reset mended. */
+  /** Flat again, with everything torn since the last reset mended. */
   reset(): void {
     this.previousHeight.fill(0);
     this.height.fill(0);
@@ -362,10 +359,7 @@ export class Membrane {
     return peak;
   }
 
-  /**
-   * Removes every fragile node stretched past its limit. All of them are judged on the same
-   * heights before any is removed, so the result does not depend on the order of the grid.
-   */
+  /** All are judged on the same heights before any is removed, so grid order does not matter. */
   private tear(): void {
     const { height, linked, fragile, tearsAt, size, torn } = this;
 
@@ -392,10 +386,8 @@ export class Membrane {
   }
 
   /**
-   * Tears away fragile membrane that a tear has cut off from everything that could hold it:
-   * the pinned rim and any material that does not tear. Only its neighbours ever pull a node
-   * back, so a loose shard would keep whatever speed it had and sink out of sight for good.
-   * A floor with nothing to hang from is left alone.
+   * Also tears glass that a tear has cut off from every anchor. Nothing would pull such a
+   * shard back, so it would sink out of sight for good.
    */
   private dropShards(): void {
     const { cells, fragile, hold, size, torn } = this;

@@ -1,4 +1,5 @@
 import type { PlayerInput } from '../sim/player';
+import { MenuButtons, pickPad, readPad, type MenuPress } from './gamepad';
 
 const FORWARD = ['KeyW', 'ArrowUp'];
 const BACK = ['KeyS', 'ArrowDown'];
@@ -8,11 +9,22 @@ const JUMP = ['Space'];
 const STOMP = ['KeyF', 'KeyJ'];
 const ANCHOR = ['ShiftLeft', 'ShiftRight'];
 
+function gamepads(): (Gamepad | null)[] {
+  try {
+    return navigator.getGamepads?.() ?? [];
+  } catch {
+    // A page embedded in a frame without gamepad permission is refused outright.
+    return [];
+  }
+}
+
 export class Controls {
   private readonly held = new Set<string>();
   /** Pressed since the last read, so a tap shorter than a frame still counts. */
   private readonly tapped = new Set<string>();
   private mouseStomp = false;
+  private readonly menuButtons = new MenuButtons();
+  private menuPress: MenuPress | null = null;
 
   constructor(surface: HTMLElement) {
     surface.addEventListener('pointerdown', (event) => {
@@ -50,6 +62,17 @@ export class Controls {
     out.stomp = this.mouseStomp || this.any(STOMP);
     out.anchor = this.any(ANCHOR);
     this.tapped.clear();
+
+    const pad = pickPad(gamepads());
+    if (pad) readPad(pad, heading, out);
+    this.menuPress = this.menuButtons.update(pad) ?? this.menuPress;
+  }
+
+  /** A Start or Y press on the gamepad, handed out once. */
+  takeMenuPress(): MenuPress | null {
+    const press = this.menuPress;
+    this.menuPress = null;
+    return press;
   }
 
   private axis(positive: string[], negative: string[]): number {

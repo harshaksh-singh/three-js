@@ -164,8 +164,13 @@ export class Simulation {
     this.tick++;
   }
 
-  reset(): void {
+  /** Takes every enemy off the arena without counting any of them as broken. */
+  clearEnemies(): void {
     while (this.enemies.length > 0) this.removeEnemy(this.enemies.length - 1);
+  }
+
+  reset(): void {
+    this.clearEnemies();
     this.director?.reset();
     this.ringOuts = 0;
     this.shattered = 0;

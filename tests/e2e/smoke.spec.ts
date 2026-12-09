@@ -420,3 +420,75 @@ test('O opens the settings, the arrow keys change them, and the change is saved'
   await expect(panel).toBeHidden();
   await page.evaluate(() => localStorage.removeItem('slamwave.settings'));
 });
+
+test('T starts the training, N skips a lesson, and Enter leaves it for a real game', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.slamwave?.tick() > 10);
+
+  const panel = page.locator('#training');
+  const screen = page.locator('#screen');
+  await expect(panel).toBeHidden();
+  await expect(screen).toBeVisible();
+  await expect(screen).toContainText('T for training');
+
+  await page.keyboard.press('KeyT');
+  await expect(panel).toBeVisible();
+  await expect(screen).toBeHidden();
+  await expect(panel).toContainText('Training 1 of 7');
+  await expect(panel.locator('h2')).toHaveText('Roll');
+
+  await page.keyboard.press('KeyN');
+  await expect(panel.locator('h2')).toHaveText('Jump');
+
+  // Two more skips reach the first lesson with something to practise on.
+  await page.keyboard.press('KeyN');
+  await page.keyboard.press('KeyN');
+  await expect(panel.locator('h2')).toHaveText('Break it');
+  await page.waitForFunction(() => window.slamwave.enemies().length === 1);
+  expect((await page.evaluate(() => window.slamwave.game())).phase).toBe('ready');
+
+  await page.keyboard.press('Enter');
+  await expect(panel).toBeHidden();
+  const game = await page.evaluate(() => ({
+    phase: window.slamwave.game().phase,
+    enemies: window.slamwave.enemies().length,
+  }));
+  expect(game.phase).toBe('intro');
+  expect(game.enemies).toBe(0);
+});
+
+test('T a second time leaves the training and brings the start screen back', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.slamwave?.tick() > 10);
+
+  await page.keyboard.press('KeyT');
+  for (let n = 0; n < 3; n++) await page.keyboard.press('KeyN');
+  await page.waitForFunction(() => window.slamwave.enemies().length === 1);
+
+  await page.keyboard.press('KeyT');
+  await expect(page.locator('#training')).toBeHidden();
+  await expect(page.locator('#screen')).toBeVisible();
+  expect(await page.evaluate(() => window.slamwave.enemies().length)).toBe(0);
+});
+
+test('a Warden worn down to half its plates breaks the rim on the far side', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.slamwave?.tick() > 10);
+
+  // 0 is a hole; the rim along -x starts out solid.
+  const farRim = () => page.evaluate(() => window.slamwave.sample(-12.5, 0).cell);
+  expect(await farRim()).not.toBe(0);
+
+  await page.evaluate(() => {
+    window.slamwave.spawn('warden', 6, 0);
+    window.slamwave.wound(3);
+  });
+  await page.waitForFunction(() => window.slamwave.sample(-12.5, 0).cell === 0);
+  await expect(page.locator('#banner')).toContainText('The rim breaks');
+
+  // Restarting puts the rim back.
+  await page.keyboard.press('KeyR');
+  await page.waitForFunction(() => window.slamwave.sample(-12.5, 0).cell !== 0);
+});

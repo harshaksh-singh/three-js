@@ -1,7 +1,9 @@
-import type { Director, Phase } from '../sim/director';
+import { POINTS, type Director, type Phase } from '../sim/director';
 import type { EnemyKind } from '../sim/enemy';
+import type { SimEvent } from '../sim/events';
 import { PLAYER } from '../sim/player';
 import type { Simulation } from '../sim/simulation';
+import { LESSONS, type Training } from '../sim/training';
 import { UPGRADES } from '../sim/upgrades';
 import type { ScoreEntry } from './scores';
 import { SETTING_ROWS, describeSetting, type Settings } from './settings';
@@ -13,6 +15,8 @@ const BOSS_NAMES: Partial<Record<EnemyKind, string>> = {
   warden: 'The Warden',
   tyrant: 'The Tyrant',
 };
+
+const CHAIN_NAMES: Record<number, string> = { 2: 'Double', 3: 'Triple', 4: 'Quadruple' };
 
 function byId(id: string): HTMLElement {
   const element = document.getElementById(id);
@@ -65,7 +69,14 @@ export class Hud {
   private readonly arenaBlurb = byId('arena-blurb');
   private readonly settings = byId('settings');
   private readonly settingsList = byId('settings-list');
+  private readonly root = byId('hud');
+  private readonly training = byId('training');
+  private readonly trainingStep = byId('training-step');
+  private readonly trainingTitle = byId('training-title');
+  private readonly trainingText = byId('training-text');
+  private readonly trainingBar = byId('training-bar');
   private shownChoices = '';
+  private shownProgress = -1;
 
   private shownEnergy = -1;
   private shownDifficulty = '';
@@ -133,6 +144,48 @@ export class Hud {
     if (this.bannerLeft > 0) {
       this.bannerLeft -= dt;
       if (this.bannerLeft <= 0) this.banner.classList.remove('shown');
+    }
+  }
+
+  /** Shows the lesson that is running, or hides the panel when there is no training. */
+  showTraining(training: Training | null): void {
+    const on = training !== null;
+    if (this.training.hidden === on) {
+      this.training.hidden = !on;
+      this.root.classList.toggle('in-training', on);
+    }
+    if (!training) return;
+
+    const lesson = training.lesson;
+    setText(
+      this.trainingStep,
+      lesson ? `Training ${training.index + 1} of ${LESSONS.length}` : 'Training done',
+    );
+    setText(this.trainingTitle, lesson ? lesson.title : 'Ready');
+    setText(
+      this.trainingText,
+      lesson ? lesson.text : 'That is everything. Press Enter to start a game, or T to go back.',
+    );
+
+    const progress = lesson ? Math.round(training.progress * 100) / 100 : 1;
+    if (progress !== this.shownProgress) {
+      this.shownProgress = progress;
+      this.trainingBar.style.transform = `scaleX(${progress})`;
+    }
+  }
+
+  /** Puts a word on screen for the few events that deserve one. */
+  react(event: SimEvent): void {
+    if (event.type === 'parry') {
+      this.announce('Parried', '');
+    } else if (event.type === 'chain') {
+      const extra = POINTS.chainBonus * (Math.min(event.count, POINTS.chainLimit) - 1);
+      this.announce(
+        CHAIN_NAMES[event.count] ?? `${event.count} in one wave`,
+        `+${Math.round(extra * 100)}% score`,
+      );
+    } else if (event.type === 'breach') {
+      this.announce('The rim breaks', 'There is a new gap to mind');
     }
   }
 
@@ -244,14 +297,16 @@ export class Hud {
     this.arenaPick.hidden = phase !== 'ready' && !director.over;
     if (!visible) return;
 
-    const tally = `Score ${director.score}. ${sim.shattered} broken · ${sim.ringOuts} knocked off`;
+    const tally =
+      `Score ${director.score}. ${sim.shattered} broken · ${sim.ringOuts} knocked off · ` +
+      `${sim.parries} parried · best chain ${director.bestChain}`;
     if (phase === 'ready') {
       this.screenTitle.textContent = 'SLAMWAVE';
       this.screenText.textContent =
         'Hold stomp and a ring grows on the floor. Let go, and the shockwave blasts every ' +
         'enemy inside the ring. Nothing else can break them. Enemies flash white before ' +
         'they ram: move, or be knocked through a gap in the rim.';
-      this.screenPrompt.textContent = 'Press Enter to start';
+      this.screenPrompt.textContent = 'Press Enter to start · T for training';
     } else if (phase === 'won') {
       this.screenTitle.textContent = 'Arena cleared';
       this.screenText.textContent = `All ${director.rounds.length} rounds survived. ${tally}.`;

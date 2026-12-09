@@ -31,6 +31,8 @@ const HEFT: Record<string, number> = {
   roller: 1,
   hopper: 0.75,
   brute: 1.5,
+  splitter: 1.25,
+  mite: 0.55,
   warden: 2.2,
   tyrant: 2.6,
 };
@@ -372,6 +374,37 @@ export class AudioEngine {
         this.hiss({ seconds: 0.07, gain: 0.55, filter: 'highpass', from: 4200, pan });
         this.tone({ type: 'triangle', from: 2600, to: 1100, seconds: 0.22, gain: 0.2, pan });
         this.tone({ type: 'sine', from: 3300, seconds: 0.14, gain: 0.1, pan, delay: 0.03 });
+        break;
+      case 'block':
+        if (!this.begin('block')) return;
+        this.tone({ type: 'square', from: 180, to: 90, seconds: 0.14, gain: 0.2, pan });
+        this.hiss({ seconds: 0.08, gain: 0.25, filter: 'lowpass', from: 900, pan });
+        break;
+      case 'parry':
+        // Bright and rising, so it cannot be mistaken for being hit.
+        if (!this.begin('parry')) return;
+        this.tone({ type: 'triangle', from: 1400, to: 2100, seconds: 0.16, gain: 0.22, pan });
+        this.tone({ type: 'square', from: 700, to: 1050, seconds: 0.1, gain: 0.08, pan });
+        this.hiss({ seconds: 0.07, gain: 0.3, filter: 'highpass', from: 4000, pan });
+        break;
+      case 'chain': {
+        // A step higher for each enemy the wave has taken.
+        const pitch = 520 * Math.pow(1.19, Math.min(event.count, 6) - 2);
+        this.tone({
+          type: 'triangle',
+          from: pitch,
+          to: pitch * 1.5,
+          seconds: 0.18,
+          gain: 0.2,
+          pan,
+          delay: 0.05,
+        });
+        break;
+      }
+      case 'breach':
+        if (!this.begin('breach')) return;
+        this.tone({ type: 'sawtooth', from: 90, to: 30, seconds: 0.9, gain: 0.35, pan });
+        this.hiss({ seconds: 0.7, gain: 0.5, filter: 'lowpass', from: 3000, to: 150, pan });
         break;
     }
   }

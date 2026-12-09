@@ -69,6 +69,8 @@ export interface DebugApi {
   game(): GameSnapshot;
   /** Breaks every enemy on the arena at once. */
   breakAll(): void;
+  /** Leaves every enemy with at most this many plates. */
+  wound(plates: number): void;
   /** Id of the arena in play. */
   arena(): string;
   audio(): AudioSnapshot;
@@ -132,6 +134,9 @@ export function installDebugApi(
     }),
     breakAll: () => {
       for (const enemy of current().enemies) enemy.broken = true;
+    },
+    wound: (plates) => {
+      for (const enemy of current().enemies) enemy.plates = Math.min(enemy.plates, plates);
     },
     arena,
     audio: () => audio.snapshot(),

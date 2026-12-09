@@ -10,6 +10,8 @@ export type SimEvent =
   | { type: 'land'; x: number; z: number; strength: number }
   | { type: 'anchor'; x: number; z: number; on: boolean }
   | { type: 'hit'; x: number; z: number }
+  /** A ram landed on a player who was anchored, and did nothing. */
+  | { type: 'block'; x: number; z: number }
   | { type: 'fall'; x: number; z: number }
   | { type: 'spawn'; x: number; z: number; kind: EnemyKind }
   | { type: 'windup'; x: number; z: number; kind: EnemyKind }

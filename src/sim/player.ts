@@ -23,7 +23,8 @@ export type PlayerCue =
   | { type: 'dive' }
   | { type: 'land'; strength: number }
   | { type: 'anchor'; on: boolean }
-  | { type: 'hit' };
+  | { type: 'hit' }
+  | { type: 'block' };
 
 export const PLAYER = {
   radius: 0.6,
@@ -150,7 +151,11 @@ export class Player {
 
   /** A ram connected. The collision is the engine's; this removes grip so the knock carries. */
   stagger(seconds: number): void {
-    if (this.anchored || this.shielded) return;
+    if (this.shielded) return;
+    if (this.anchored) {
+      this.cues.push({ type: 'block' });
+      return;
+    }
     const steps = Math.round(seconds * this.boosts.stagger * SIM_HZ);
     this.staggerSteps = Math.max(this.staggerSteps, steps);
     this.charge = 0;

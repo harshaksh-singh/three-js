@@ -7,7 +7,7 @@ import { QualityGovernor } from './core/qualityGovernor';
 import { installDebugApi } from './debugApi';
 import { Controls } from './input/controls';
 import { SurfacePicker } from './input/surfacePicker';
-import { createBackdrop } from './render/backdrop';
+import { createBackdrop, reframe } from './render/backdrop';
 import { EnemyView, PlayerView } from './render/ballView';
 import { Bursts } from './render/bursts';
 import { FieldInspector } from './render/fieldInspector';
@@ -22,9 +22,11 @@ import { Hopper } from './sim/hopper';
 import { createSurfaceSample } from './sim/membrane';
 import { loadPhysics } from './sim/physics';
 import { PLAYER } from './sim/player';
-import { ROLLER, TUNING } from './sim/kinds';
+import { BREACH_RADIUS, ROLLER, TUNING } from './sim/kinds';
+import type { Arc } from './sim/layout';
 import { ROUNDS } from './sim/rounds';
 import { Simulation } from './sim/simulation';
+import { Training } from './sim/training';
 import { Hud } from './ui/hud';
 import { insertScore, loadScores, saveScores } from './ui/scores';
 import { SETTING_ROWS, adjust, loadSettings, saveSettings } from './ui/settings';
@@ -72,7 +74,11 @@ async function start(): Promise<void> {
   let arena = ARENAS[0];
   let sim!: Simulation;
   let view!: MembraneView;
-  let backdrop!: THREE.Object3D;
+  let backdrop!: THREE.Group;
+  /** Gaps a boss has knocked in the rim this game, for the frame drawn around it. */
+  let brokenRim: Arc[] = [];
+  /** Set while the player is being walked through the controls. */
+  let training: Training | null = null;
   let picker!: SurfacePicker;
   let inspector!: FieldInspector;
 
@@ -96,6 +102,8 @@ async function start(): Promise<void> {
 
     view = new MembraneView(sim.membrane);
     backdrop = createBackdrop(arena.reach, arena.frame);
+    brokenRim = [];
+    training = null;
     stage.scene.add(view.mesh, backdrop);
     stage.frameArena(arena.reach);
     picker = new SurfacePicker(stage.camera, canvas, sim.membrane);
@@ -240,6 +248,30 @@ async function start(): Promise<void> {
     return true;
   }
 
+  function restart(): void {
+    sim.reset();
+    training = null;
+    if (brokenRim.length > 0 && arena.frame) {
+      brokenRim = [];
+      reframe(backdrop, arena.frame.radius, arena.frame.gaps);
+    }
+  }
+
+  /** Enter, or its button on a gamepad. Returns false if there is nothing to start. */
+  function confirm(): boolean {
+    if (director.phase === 'ready') {
+      if (training) restart();
+      director.start();
+    } else if (director.over) {
+      restart();
+      director.start();
+    } else {
+      return false;
+    }
+    audio.playCue('select');
+    return true;
+  }
+
   window.addEventListener('keydown', (event) => {
     if (event.repeat) return;
     if (settingsOpen && !['KeyO', 'Escape', 'KeyM'].includes(event.code)) {
@@ -249,15 +281,7 @@ async function start(): Promise<void> {
     switch (event.code) {
       case 'Enter':
       case 'NumpadEnter':
-        if (director.phase === 'ready') {
-          director.start();
-        } else if (director.over) {
-          sim.reset();
-          director.start();
-        } else {
-          return;
-        }
-        audio.playCue('select');
+        if (!confirm()) return;
         break;
       case 'KeyQ':
       case 'KeyE': {
@@ -273,6 +297,18 @@ async function start(): Promise<void> {
         audio.playCue('select');
         break;
       }
+      case 'KeyT':
+        // Training is offered from the start screen only.
+        if (director.phase !== 'ready') return;
+        if (training) restart();
+        else training = new Training(sim);
+        audio.playCue('select');
+        break;
+      case 'KeyN':
+        if (!training || training.finished) return;
+        training.skip();
+        audio.playCue('select');
+        break;
       case 'KeyM':
         audio.toggleMute();
         hud.setMuted(audio.muted);
@@ -309,7 +345,7 @@ async function start(): Promise<void> {
         audio.playCue('select');
         break;
       case 'KeyR':
-        sim.reset();
+        restart();
         paused = false;
         hud.setPaused(false);
         audio.setPaused(false);
@@ -342,6 +378,9 @@ async function start(): Promise<void> {
 
     stage.heading(heading);
     controls.read(heading, sim.input);
+    const press = settingsOpen ? null : controls.takeMenuPress();
+    if (press === 'pause') togglePause();
+    if (press === 'confirm') confirm();
     Object.assign(sim.input, forcedInput());
 
     const steps = paused ? 0 : stepper.advance(elapsed);
@@ -354,8 +393,21 @@ async function start(): Promise<void> {
     // Steps do not line up with frames, so everything is drawn part-way between its last two.
     const between = stepper.alpha;
 
-    for (const event of sim.drainEvents()) {
+    const events = sim.drainEvents();
+    if (!paused) training?.update(events);
+    hud.showTraining(training);
+    for (const event of events) {
       audio.playEvent(event, panFor(event.x, event.z, heading, arena.reach));
+      hud.react(event);
+      if (event.type === 'breach' && arena.frame) {
+        const { radius, gaps } = arena.frame;
+        const angle = Math.atan2(event.z, event.x);
+        brokenRim.push({
+          angle: angle < 0 ? angle + Math.PI * 2 : angle,
+          width: (2 * BREACH_RADIUS) / radius,
+        });
+        reframe(backdrop, radius, [...gaps, ...brokenRim]);
+      }
     }
     const bossRound = director.rounds[director.round].boss === true;
     const cue = cueForPhase(lastPhase, director.phase, bossRound);
@@ -398,7 +450,7 @@ async function start(): Promise<void> {
         health: enemy.plates / enemy.tuning.plates,
         warning: enemy.state === 'windup',
         // A Hopper that has just landed cannot dodge: that is the moment to hit it.
-        exposed: enemy instanceof Hopper && !enemy.airborne && enemy.readiness < 1,
+        exposed: enemy.dazed || (enemy instanceof Hopper && !enemy.airborne && enemy.readiness < 1),
         hit: enemy.guarded,
         time: now / 1000,
       });

@@ -5,6 +5,8 @@ import type { Arc } from '../sim/layout';
  * @param reach how far the arena extends from its centre, metres
  * @param frame the hoop to draw around it, for arenas that are a clamped circle
  */
+const RIM = 'rim';
+
 export function createBackdrop(
   reach: number,
   frame?: { radius: number; gaps: readonly Arc[] },
@@ -14,6 +16,18 @@ export function createBackdrop(
   group.add(createAbyssGlow(reach * 5));
   if (frame) group.add(createRimFrame(frame.radius, frame.gaps));
   return group;
+}
+
+/** Rebuilds the hoop with different gaps, for when part of the rim has gone or come back. */
+export function reframe(backdrop: THREE.Group, radius: number, gaps: readonly Arc[]): void {
+  const old = backdrop.getObjectByName(RIM);
+  if (old) {
+    backdrop.remove(old);
+    old.traverse((part) => {
+      if (part instanceof THREE.Mesh) part.geometry.dispose();
+    });
+  }
+  backdrop.add(createRimFrame(radius, gaps));
 }
 
 function createStars(count: number, distance: number): THREE.Points {
@@ -82,6 +96,7 @@ function createAbyssGlow(radius: number): THREE.Mesh {
 /** Built only where the rim is clamped, so a gap in the rim shows as a gap in the frame. */
 function createRimFrame(radius: number, gaps: readonly Arc[]): THREE.Group {
   const frame = new THREE.Group();
+  frame.name = RIM;
   const hullMaterial = new THREE.MeshBasicMaterial({ color: 0x0a0e18 });
   const stripMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.1, 0.62, 0.95) });
   const turn = Math.PI * 2;
@@ -96,7 +111,8 @@ function createRimFrame(radius: number, gaps: readonly Arc[]): THREE.Group {
       const next = sorted[(index + 1) % sorted.length];
       const from = gap.angle + gap.width / 2;
       const until = next.angle - next.width / 2 + (index === sorted.length - 1 ? turn : 0);
-      spans.push({ from, length: until - from });
+      // Two gaps that run into each other leave nothing between them to draw.
+      if (until > from) spans.push({ from, length: until - from });
     });
   }
 

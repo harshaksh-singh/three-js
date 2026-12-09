@@ -240,7 +240,8 @@ body {
   display: none;
 }
 
-.upgrade h2 {
+.upgrade h2,
+.settings h2 {
   margin: 0;
   color: var(--warm);
   font-size: 13px;
@@ -316,6 +317,66 @@ body {
 .scores li span:nth-child(2) {
   color: #eaf8ff;
   text-align: right;
+}
+
+.settings {
+  position: absolute;
+  inset: 0;
+  /* Above the start screen, which comes later in the page. */
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: rgba(1, 2, 10, 0.86);
+  text-transform: uppercase;
+}
+
+.settings[hidden] {
+  display: none;
+}
+
+/* The pause notice says to press P, which does nothing while the settings are open. */
+.settings:not([hidden]) + .paused {
+  display: none;
+}
+
+.settings ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.settings li {
+  display: flex;
+  justify-content: space-between;
+  width: 340px;
+  padding: 10px 16px;
+  border: 1px solid transparent;
+  letter-spacing: 0.16em;
+}
+
+.settings li strong {
+  color: #eaf8ff;
+  font-weight: 500;
+}
+
+.settings li.selected {
+  border-color: var(--cool);
+  background: rgba(3, 7, 16, 0.86);
+  color: #eaf8ff;
+}
+
+.settings li.selected strong {
+  color: var(--warm);
+}
+
+.settings p {
+  margin: 6px 0 0;
+  font-size: 11px;
 }
 
 .paused {
@@ -437,7 +498,8 @@ body {
 .help b,
 .arena b,
 .difficulty b,
-.keys b {
+.keys b,
+.settings b {
   margin-right: 7px;
   padding: 2px 6px;
   border: 1px solid var(--line);

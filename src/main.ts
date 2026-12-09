@@ -27,6 +27,7 @@ import { ROUNDS } from './sim/rounds';
 import { Simulation } from './sim/simulation';
 import { Hud } from './ui/hud';
 import { insertScore, loadScores, saveScores } from './ui/scores';
+import { SETTING_ROWS, adjust, loadSettings, saveSettings } from './ui/settings';
 import './styles.css';
 
 const ARENA_KEY = 'slamwave.arena';
@@ -149,6 +150,14 @@ async function start(): Promise<void> {
   hud.setMuted(audio.muted);
   hud.showScores(loadScores(localStorage), null);
 
+  let settings = loadSettings(localStorage);
+  function applySettings(): void {
+    audio.setVolumes(settings);
+    governor.setMode(settings.graphics);
+    stage.setScale(governor.scale);
+  }
+  applySettings();
+
   /** Puts a finished game on the high-score table. */
   function recordScore(): void {
     const result = insertScore(loadScores(localStorage), {
@@ -169,6 +178,10 @@ async function start(): Promise<void> {
   const probe = createSurfaceSample();
   const ground = createSurfaceSample();
   let paused = false;
+  let settingsOpen = false;
+  let settingsRow = 0;
+  // Set when opening the settings is what paused the game, so that closing them resumes it.
+  let settingsPaused = false;
   let lastPhase: Phase | null = null;
   let stepMs = 0;
   let previous = performance.now();
@@ -180,8 +193,59 @@ async function start(): Promise<void> {
   });
   canvas.addEventListener('pointerleave', () => (pointer.inside = false));
 
+  function togglePause(): void {
+    paused = !paused;
+    hud.setPaused(paused);
+    audio.playCue(paused ? 'pause' : 'resume');
+    audio.setPaused(paused);
+  }
+
+  function toggleSettings(): void {
+    settingsOpen = !settingsOpen;
+    if (settingsOpen) {
+      settingsPaused = !paused;
+      hud.showSettings(settings, settingsRow);
+    } else {
+      hud.hideSettings();
+    }
+    if (settingsPaused) togglePause();
+  }
+
+  /** A key press while the settings are open. Returns false for a key they have no use for. */
+  function settingsKey(code: string): boolean {
+    switch (code) {
+      case 'ArrowUp':
+      case 'KeyW':
+        settingsRow = (settingsRow + SETTING_ROWS.length - 1) % SETTING_ROWS.length;
+        break;
+      case 'ArrowDown':
+      case 'KeyS':
+        settingsRow = (settingsRow + 1) % SETTING_ROWS.length;
+        break;
+      case 'ArrowLeft':
+      case 'KeyA':
+      case 'ArrowRight':
+      case 'KeyD': {
+        const direction = code === 'ArrowRight' || code === 'KeyD' ? 1 : -1;
+        settings = adjust(settings, SETTING_ROWS[settingsRow].id, direction);
+        saveSettings(localStorage, settings);
+        applySettings();
+        audio.playCue('select');
+        break;
+      }
+      default:
+        return false;
+    }
+    hud.showSettings(settings, settingsRow);
+    return true;
+  }
+
   window.addEventListener('keydown', (event) => {
     if (event.repeat) return;
+    if (settingsOpen && !['KeyO', 'Escape', 'KeyM'].includes(event.code)) {
+      if (settingsKey(event.code)) event.preventDefault();
+      return;
+    }
     switch (event.code) {
       case 'Enter':
       case 'NumpadEnter':
@@ -222,10 +286,14 @@ async function start(): Promise<void> {
         inspector.cycleMode();
         break;
       case 'KeyP':
-        paused = !paused;
-        hud.setPaused(paused);
-        audio.playCue(paused ? 'pause' : 'resume');
-        audio.setPaused(paused);
+        togglePause();
+        break;
+      case 'KeyO':
+        toggleSettings();
+        break;
+      case 'Escape':
+        if (!settingsOpen) return;
+        toggleSettings();
         break;
       case 'Digit1':
       case 'Digit2':

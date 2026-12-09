@@ -11,6 +11,13 @@ const REPEAT_GAP = 0.045;
 
 const MUTE_KEY = 'slamwave.muted';
 
+// Gain of each bus with its volume setting at full.
+const MASTER_LEVEL = 0.9;
+const EFFECTS_LEVEL = 0.8;
+const MUSIC_LEVEL = 0.55;
+// The music drops to this while the game is paused.
+const PAUSED_MUSIC_LEVEL = 0.12;
+
 // Loudness of each music layer per mood. Changing mood fades between these.
 const LAYERS: Record<Mood, Record<Voice, number>> = {
   menu: { pad: 0.5, arp: 0.2, bass: 0, kick: 0, hat: 0, snare: 0 },
@@ -54,9 +61,17 @@ interface NoiseOptions {
   delay?: number;
 }
 
+/** Each from 0 to 1. */
+export interface Volumes {
+  master: number;
+  music: number;
+  effects: number;
+}
+
 export interface AudioSnapshot {
   running: boolean;
   muted: boolean;
+  volumes: Volumes;
   mood: Mood;
   played: Record<string, number>;
   steps: number;
@@ -91,6 +106,7 @@ export class AudioEngine {
   private step = 0;
   private nextStepAt = 0;
   private paused = false;
+  private volumes: Volumes = { master: 1, music: 1, effects: 1 };
 
   private readonly lastPlayed = new Map<string, number>();
   private readonly played: Record<string, number> = {};
@@ -113,6 +129,7 @@ export class AudioEngine {
     return {
       running: this.context?.state === 'running',
       muted: this.muted,
+      volumes: { ...this.volumes },
       mood: this.mood,
       played: { ...this.played },
       steps: this.step,
@@ -128,8 +145,18 @@ export class AudioEngine {
       // See the constructor.
     }
     if (this.context) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.9, this.context.currentTime, 0.02);
+      this.master.gain.setTargetAtTime(this.masterLevel(), this.context.currentTime, 0.02);
     }
+  }
+
+  /** Can be called before `unlock()`: the volumes are kept and used once there is sound. */
+  setVolumes(volumes: Volumes): void {
+    this.volumes = { master: volumes.master, music: volumes.music, effects: volumes.effects };
+    if (!this.context) return;
+    const now = this.context.currentTime;
+    this.master.gain.setTargetAtTime(this.masterLevel(), now, 0.02);
+    this.effects.gain.setTargetAtTime(this.effectsLevel(), now, 0.02);
+    this.music.gain.setTargetAtTime(this.musicLevel(), now, 0.02);
   }
 
   setMood(mood: Mood): void {
@@ -144,7 +171,7 @@ export class AudioEngine {
   setPaused(paused: boolean): void {
     this.paused = paused;
     if (!this.context) return;
-    this.music.gain.setTargetAtTime(paused ? 0.12 : 0.55, this.context.currentTime, 0.1);
+    this.music.gain.setTargetAtTime(this.musicLevel(), this.context.currentTime, 0.1);
     if (paused) {
       this.chargeGain.gain.setTargetAtTime(0, this.context.currentTime, 0.03);
       this.rumbleGain.gain.setTargetAtTime(0, this.context.currentTime, 0.05);
@@ -171,6 +198,18 @@ export class AudioEngine {
     if (Math.abs(level - this.shownRumble) < 0.004) return;
     this.shownRumble = level;
     this.rumbleGain.gain.setTargetAtTime(level, this.context.currentTime, 0.12);
+  }
+
+  private masterLevel(): number {
+    return this.muted ? 0 : MASTER_LEVEL * this.volumes.master;
+  }
+
+  private effectsLevel(): number {
+    return EFFECTS_LEVEL * this.volumes.effects;
+  }
+
+  private musicLevel(): number {
+    return (this.paused ? PAUSED_MUSIC_LEVEL : MUSIC_LEVEL) * this.volumes.music;
   }
 
   private measurePeak(): number {
@@ -404,15 +443,15 @@ export class AudioEngine {
     limiter.connect(this.meter);
 
     this.master = context.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.9;
+    this.master.gain.value = this.masterLevel();
     this.master.connect(limiter);
 
     this.effects = context.createGain();
-    this.effects.gain.value = 0.8;
+    this.effects.gain.value = this.effectsLevel();
     this.effects.connect(this.master);
 
     this.music = context.createGain();
-    this.music.gain.value = 0.55;
+    this.music.gain.value = this.musicLevel();
     this.music.connect(this.master);
 
     // A short echo for the arpeggio, which is most of what makes it sound like a place.

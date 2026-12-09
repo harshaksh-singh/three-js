@@ -10,6 +10,9 @@ const PAUSE_MS = 250;
 // Clean windows in a row before trying a higher level again.
 const PATIENCE = 8;
 
+/** 'high' and 'low' hold the resolution at either end. 'auto' lets it follow the frame rate. */
+export type QualityMode = 'auto' | 'high' | 'low';
+
 /**
  * Lowers the render resolution when frames run slow and raises it again carefully. It acts
  * on whole windows of frames, never on one bad frame, and backs off each time raising fails.
@@ -17,6 +20,7 @@ const PATIENCE = 8;
 export class QualityGovernor {
   /** Index into `QUALITY_STEPS`. */
   level = 0;
+  mode: QualityMode = 'auto';
 
   private readonly slowMs: number;
   private sum = 0;
@@ -35,9 +39,21 @@ export class QualityGovernor {
     return QUALITY_STEPS[this.level];
   }
 
+  /** Going back to 'auto' carries on from the level it was held at. */
+  setMode(mode: QualityMode): void {
+    this.mode = mode;
+    // Frames counted under the old mode say nothing about the new one.
+    this.sum = 0;
+    this.frames = 0;
+    this.cleanWindows = 0;
+    this.onTrial = false;
+    if (mode === 'high') this.change(0);
+    if (mode === 'low') this.change(QUALITY_STEPS.length - 1);
+  }
+
   /** Returns true if the level has just changed. */
   observe(ms: number): boolean {
-    if (ms > PAUSE_MS) return false;
+    if (this.mode !== 'auto' || ms > PAUSE_MS) return false;
     if (this.settle > 0) {
       this.settle--;
       return false;

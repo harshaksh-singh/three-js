@@ -4,6 +4,7 @@ import { PLAYER } from '../sim/player';
 import type { Simulation } from '../sim/simulation';
 import { UPGRADES } from '../sim/upgrades';
 import type { ScoreEntry } from './scores';
+import { SETTING_ROWS, describeSetting, type Settings } from './settings';
 
 // Seconds. Matches the animation in the stylesheet.
 const BANNER_TIME = 2.4;
@@ -62,6 +63,8 @@ export class Hud {
   private readonly arenaPick = byId('arena');
   private readonly arenaName = byId('arena-name');
   private readonly arenaBlurb = byId('arena-blurb');
+  private readonly settings = byId('settings');
+  private readonly settingsList = byId('settings-list');
   private shownChoices = '';
 
   private shownEnergy = -1;
@@ -168,6 +171,27 @@ export class Hud {
 
   setPaused(paused: boolean): void {
     this.paused.hidden = !paused;
+  }
+
+  /** Opens the settings panel, or redraws it. `selected` is the row the keys act on, from 0. */
+  showSettings(settings: Settings, selected: number): void {
+    this.settingsList.replaceChildren(
+      ...SETTING_ROWS.map((row, index) => {
+        const item = document.createElement('li');
+        if (index === selected) item.className = 'selected';
+        const label = document.createElement('span');
+        label.textContent = row.label;
+        const value = document.createElement('strong');
+        value.textContent = describeSetting(settings, row.id);
+        item.append(label, value);
+        return item;
+      }),
+    );
+    this.settings.hidden = false;
+  }
+
+  hideSettings(): void {
+    this.settings.hidden = true;
   }
 
   private showChoices(director: Director): void {

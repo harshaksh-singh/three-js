@@ -375,3 +375,48 @@ test('Q and E change the arena on the start screen, and the choice is remembered
   expect(await page.evaluate(() => window.slamwave.arena())).toBe(last);
   await page.evaluate(() => localStorage.removeItem('slamwave.arena'));
 });
+
+test('O opens the settings, the arrow keys change them, and the change is saved', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.slamwave?.tick() > 10);
+  await page.evaluate(() => localStorage.removeItem('slamwave.settings'));
+  await page.reload();
+  await page.waitForFunction(() => window.slamwave?.tick() > 10);
+
+  const panel = page.locator('#settings');
+  const savedSettings = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('slamwave.settings') ?? 'null'));
+  await expect(panel).toBeHidden();
+
+  await page.keyboard.press('KeyO');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('li')).toHaveCount(4);
+  await expect(panel.locator('li.selected')).toContainText('Master volume');
+  await expect(panel.locator('li.selected')).toContainText('100%');
+
+  await page.keyboard.press('ArrowLeft');
+  await expect(panel.locator('li.selected')).toContainText('90%');
+  expect((await savedSettings()).master).toBe(0.9);
+  expect((await page.evaluate(() => window.slamwave.audio())).volumes.master).toBe(0.9);
+
+  await page.keyboard.press('ArrowRight');
+  await expect(panel.locator('li.selected')).toContainText('100%');
+  expect((await savedSettings()).master).toBe(1);
+
+  // Down to the last row, where the arrows go round the graphics choices.
+  for (let n = 0; n < 3; n++) await page.keyboard.press('ArrowDown');
+  await expect(panel.locator('li.selected')).toContainText('Graphics');
+  await page.keyboard.press('ArrowRight');
+  await expect(panel.locator('li.selected')).toContainText('High');
+  expect((await savedSettings()).graphics).toBe('high');
+
+  // Game keys do nothing while the panel is open.
+  await page.keyboard.press('Enter');
+  expect((await page.evaluate(() => window.slamwave.game())).phase).toBe('ready');
+
+  await page.keyboard.press('KeyO');
+  await expect(panel).toBeHidden();
+  await page.evaluate(() => localStorage.removeItem('slamwave.settings'));
+});

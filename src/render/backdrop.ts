@@ -1,11 +1,18 @@
 import * as THREE from 'three';
 import type { Arc } from '../sim/layout';
 
-export function createBackdrop(rimRadius: number, gaps: readonly Arc[] = []): THREE.Group {
+/**
+ * @param reach how far the arena extends from its centre, metres
+ * @param frame the hoop to draw around it, for arenas that are a clamped circle
+ */
+export function createBackdrop(
+  reach: number,
+  frame?: { radius: number; gaps: readonly Arc[] },
+): THREE.Group {
   const group = new THREE.Group();
   group.add(createStars(1400, 260));
-  group.add(createAbyssGlow(rimRadius * 5));
-  group.add(createRimFrame(rimRadius, gaps));
+  group.add(createAbyssGlow(reach * 5));
+  if (frame) group.add(createRimFrame(frame.radius, frame.gaps));
   return group;
 }
 

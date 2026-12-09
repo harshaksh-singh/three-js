@@ -69,6 +69,8 @@ export interface DebugApi {
   game(): GameSnapshot;
   /** Breaks every enemy on the arena at once. */
   breakAll(): void;
+  /** Id of the arena in play. */
+  arena(): string;
   audio(): AudioSnapshot;
   perf(): PerfSnapshot;
   /** Overrides the keyboard until `release()` is called. */
@@ -84,25 +86,26 @@ declare global {
 
 /** @returns the input forced through `hold`, or null while the keyboard is in charge */
 export function installDebugApi(
-  sim: Simulation,
+  current: () => Simulation,
+  arena: () => string,
   audio: AudioEngine,
   perf: () => PerfSnapshot,
 ): () => Partial<PlayerInput> | null {
   let forced: Partial<PlayerInput> | null = null;
 
   window.slamwave = {
-    tick: () => sim.tick,
-    energy: () => sim.membrane.energy().total,
-    peak: () => sim.membrane.peakHeight(),
-    stomp: (x, z, impulse, radius) => sim.stomp(x, z, impulse, radius),
-    sample: (x, z) => sim.membrane.sample(x, z, createSurfaceSample()),
+    tick: () => current().tick,
+    energy: () => current().membrane.energy().total,
+    peak: () => current().membrane.peakHeight(),
+    stomp: (x, z, impulse, radius) => current().stomp(x, z, impulse, radius),
+    sample: (x, z) => current().membrane.sample(x, z, createSurfaceSample()),
     player: () => {
-      const { x, y, z, speed, grounded, support } = sim.player.ball;
-      const { charge, anchored, staggered } = sim.player;
+      const { x, y, z, speed, grounded, support } = current().player.ball;
+      const { charge, anchored, staggered } = current().player;
       return { x, y, z, speed, grounded, support, charge, anchored, staggered };
     },
     enemies: () =>
-      sim.enemies.map(({ kind, state, plates, ball, load }) => ({
+      current().enemies.map(({ kind, state, plates, ball, load }) => ({
         kind,
         state,
         plates,
@@ -111,21 +114,26 @@ export function installDebugApi(
         z: ball.z,
         load,
       })),
-    spawn: (kind, x, z) => void sim.spawn(kind, x, z),
-    score: () => ({ shattered: sim.shattered, ringOuts: sim.ringOuts, falls: sim.falls }),
+    spawn: (kind, x, z) => void current().spawn(kind, x, z),
+    score: () => ({
+      shattered: current().shattered,
+      ringOuts: current().ringOuts,
+      falls: current().falls,
+    }),
     game: () => ({
-      phase: sim.director?.phase ?? 'ready',
-      round: (sim.director?.round ?? 0) + 1,
-      lives: sim.director?.lives ?? 0,
-      waiting: sim.director?.waiting ?? 0,
-      difficulty: sim.director?.difficulty ?? 'normal',
-      score: sim.director?.score ?? 0,
-      choices: [...(sim.director?.choices ?? [])],
-      bossPlates: sim.director?.boss(sim)?.plates ?? null,
+      phase: current().director?.phase ?? 'ready',
+      round: (current().director?.round ?? 0) + 1,
+      lives: current().director?.lives ?? 0,
+      waiting: current().director?.waiting ?? 0,
+      difficulty: current().director?.difficulty ?? 'normal',
+      score: current().director?.score ?? 0,
+      choices: [...(current().director?.choices ?? [])],
+      bossPlates: current().director?.boss(current())?.plates ?? null,
     }),
     breakAll: () => {
-      for (const enemy of sim.enemies) enemy.broken = true;
+      for (const enemy of current().enemies) enemy.broken = true;
     },
+    arena,
     audio: () => audio.snapshot(),
     perf,
     hold: (input) => (forced = input),

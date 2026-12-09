@@ -1,6 +1,8 @@
 import type { Difficulty } from '../sim/director';
 
 export interface ScoreEntry {
+  /** Name of the arena it was set on. Missing from scores saved before there was a choice. */
+  arena?: string;
   score: number;
   /** Round reached, counting from 1. */
   round: number;

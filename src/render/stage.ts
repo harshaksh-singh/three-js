@@ -86,6 +86,13 @@ export class Stage {
     this.composer.setSize(width, height);
   }
 
+  /** Pulls the camera back far enough to take in an arena reaching this far from its centre. */
+  frameArena(reach: number): void {
+    const scale = reach / 13;
+    this.controls.target.set(0, -1, 0);
+    this.camera.position.set(0, 23 * scale, 21 * scale);
+  }
+
   /** Follows only part of the way, so the whole membrane stays in view. */
   follow(x: number, z: number, dt: number): void {
     const ease = 1 - Math.exp(-dt * 2.5);

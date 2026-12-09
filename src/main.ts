@@ -13,13 +13,12 @@ import { Bursts } from './render/bursts';
 import { FieldInspector } from './render/fieldInspector';
 import { MembraneView } from './render/membraneView';
 import { Stage } from './render/stage';
-import { THE_DRUM } from './sim/arenas';
+import { ARENAS } from './sim/arenas';
 import type { Ball } from './sim/ball';
 import { SIM_DT } from './sim/constants';
 import { Director, type Difficulty, type Phase } from './sim/director';
 import type { Enemy, EnemyKind } from './sim/enemy';
 import { Hopper } from './sim/hopper';
-import { drumLayout } from './sim/layout';
 import { createSurfaceSample } from './sim/membrane';
 import { loadPhysics } from './sim/physics';
 import { PLAYER } from './sim/player';
@@ -29,6 +28,8 @@ import { Simulation } from './sim/simulation';
 import { Hud } from './ui/hud';
 import { insertScore, loadScores, saveScores } from './ui/scores';
 import './styles.css';
+
+const ARENA_KEY = 'slamwave.arena';
 
 const DIFFICULTY_KEYS: Record<string, Difficulty> = {
   Digit1: 'easy',
@@ -55,38 +56,78 @@ async function start(): Promise<void> {
 
   await loadPhysics();
 
-  const sim = new Simulation(drumLayout(THE_DRUM));
   const director = new Director(ROUNDS);
-  sim.director = director;
-
   const stage = new Stage(canvas);
-  const view = new MembraneView(sim.membrane);
   const playerView = new PlayerView(PLAYER.radius);
   const enemyViews = new Map<Enemy, EnemyView>();
   const bursts = new Bursts(ROLLER.radius);
-  stage.scene.add(
-    view.mesh,
-    playerView.object,
-    bursts.object,
-    createBackdrop(THE_DRUM.radius, THE_DRUM.gaps),
-  );
+  stage.scene.add(playerView.object, bursts.object);
 
   const hud = new Hud();
   const controls = new Controls(canvas);
-  const picker = new SurfacePicker(stage.camera, canvas, sim.membrane);
-  const inspector = new FieldInspector(hudRoot, sim.membrane);
   const stepper = new FixedStepper(SIM_DT);
+
+  // Everything below belongs to one arena and is rebuilt when another is chosen.
+  let arena = ARENAS[0];
+  let sim!: Simulation;
+  let view!: MembraneView;
+  let backdrop!: THREE.Object3D;
+  let picker!: SurfacePicker;
+  let inspector!: FieldInspector;
+
+  function enterArena(index: number): void {
+    const wasOpen = inspector?.visible ?? false;
+    if (sim) {
+      stage.scene.remove(view.mesh, backdrop);
+      view.dispose();
+      inspector.remove();
+      for (const enemyView of enemyViews.values()) {
+        stage.scene.remove(enemyView.object);
+        enemyView.dispose();
+      }
+      enemyViews.clear();
+    }
+
+    arena = ARENAS[(index + ARENAS.length) % ARENAS.length];
+    sim = new Simulation(arena.build(), { start: arena.start, spawnRing: arena.spawnRing });
+    director.reset();
+    sim.director = director;
+
+    view = new MembraneView(sim.membrane);
+    backdrop = createBackdrop(arena.reach, arena.frame);
+    stage.scene.add(view.mesh, backdrop);
+    stage.frameArena(arena.reach);
+    picker = new SurfacePicker(stage.camera, canvas, sim.membrane);
+    inspector = new FieldInspector(hudRoot, sim.membrane);
+    if (wasOpen) inspector.toggle();
+    hud.showArena(arena.name, arena.blurb);
+    stepper.reset();
+  }
+
+  let saved = 0;
+  try {
+    saved = ARENAS.findIndex((candidate) => candidate.id === localStorage.getItem(ARENA_KEY));
+  } catch {
+    // Storage can be switched off. The first arena is as good a place to start as any.
+  }
+  enterArena(Math.max(saved, 0));
+
   const audio = new AudioEngine();
   const meter = new FrameMeter();
   const governor = new QualityGovernor();
   let scriptMs = 0;
-  const forcedInput = installDebugApi(sim, audio, () => ({
-    fps: meter.fps,
-    worstFrameMs: meter.worst,
-    scriptMs,
-    renderScale: governor.scale,
-    stepMs,
-  }));
+  const forcedInput = installDebugApi(
+    () => sim,
+    () => arena.id,
+    audio,
+    () => ({
+      fps: meter.fps,
+      worstFrameMs: meter.worst,
+      scriptMs,
+      renderScale: governor.scale,
+      stepMs,
+    }),
+  );
 
   // The first draw of each kind of object stalls while its shader is built. Do that for every
   // enemy now, behind the start screen, and not mid-fight.
@@ -111,6 +152,7 @@ async function start(): Promise<void> {
   /** Puts a finished game on the high-score table. */
   function recordScore(): void {
     const result = insertScore(loadScores(localStorage), {
+      arena: arena.name,
       score: director.score,
       round: director.round + 1,
       difficulty: director.difficulty,
@@ -153,6 +195,20 @@ async function start(): Promise<void> {
         }
         audio.playCue('select');
         break;
+      case 'KeyQ':
+      case 'KeyE': {
+        // The arena can only be changed between games.
+        if (director.phase !== 'ready' && !director.over) return;
+        const next = ARENAS.indexOf(arena) + (event.code === 'KeyE' ? 1 : -1);
+        enterArena(next);
+        try {
+          localStorage.setItem(ARENA_KEY, arena.id);
+        } catch {
+          // See above.
+        }
+        audio.playCue('select');
+        break;
+      }
       case 'KeyM':
         audio.toggleMute();
         hud.setMuted(audio.muted);
@@ -231,7 +287,7 @@ async function start(): Promise<void> {
     const between = stepper.alpha;
 
     for (const event of sim.drainEvents()) {
-      audio.playEvent(event, panFor(event.x, event.z, heading, THE_DRUM.radius));
+      audio.playEvent(event, panFor(event.x, event.z, heading, arena.reach));
     }
     const bossRound = director.rounds[director.round].boss === true;
     const cue = cueForPhase(lastPhase, director.phase, bossRound);

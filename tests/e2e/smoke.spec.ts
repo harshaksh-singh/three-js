@@ -334,3 +334,44 @@ test('a finished game goes on the high-score table and is still there after a re
   await expect(page.locator('#scores li')).toHaveCount(1);
   await expect(page.locator('#scores li').first()).toContainText(String(score));
 });
+
+test('Q and E change the arena on the start screen, and the choice is remembered', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.slamwave?.tick() > 10);
+  await page.evaluate(() => localStorage.removeItem('slamwave.arena'));
+  await page.reload();
+  await page.waitForFunction(() => window.slamwave?.tick() > 10);
+
+  expect(await page.evaluate(() => window.slamwave.arena())).toBe('drum');
+  await expect(page.locator('#arena-name')).toHaveText('The Drum');
+
+  await page.keyboard.press('KeyE');
+  const second = await page.evaluate(() => window.slamwave.arena());
+  expect(second).not.toBe('drum');
+  await expect(page.locator('#arena-name')).not.toHaveText('The Drum');
+  await expect(page.locator('#arena-blurb')).not.toBeEmpty();
+
+  // The new floor is live: the ball settles on it.
+  await page.waitForFunction(
+    () => window.slamwave.tick() > 60 && window.slamwave.player().grounded,
+  );
+
+  // Q goes back, and wraps round from the first arena to the last.
+  await page.keyboard.press('KeyQ');
+  expect(await page.evaluate(() => window.slamwave.arena())).toBe('drum');
+  await page.keyboard.press('KeyQ');
+  const last = await page.evaluate(() => window.slamwave.arena());
+  expect(last).not.toBe('drum');
+
+  await page.reload();
+  await page.waitForFunction(() => window.slamwave?.tick() > 10);
+  expect(await page.evaluate(() => window.slamwave.arena())).toBe(last);
+
+  // Once a game is running the arena is locked.
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('KeyE');
+  expect(await page.evaluate(() => window.slamwave.arena())).toBe(last);
+  await page.evaluate(() => localStorage.removeItem('slamwave.arena'));
+});

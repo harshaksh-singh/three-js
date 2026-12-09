@@ -59,6 +59,9 @@ export class Hud {
   private readonly upgrade = byId('upgrade');
   private readonly upgradeList = byId('upgrade-list');
   private readonly scores = byId('scores');
+  private readonly arenaPick = byId('arena');
+  private readonly arenaName = byId('arena-name');
+  private readonly arenaBlurb = byId('arena-blurb');
   private shownChoices = '';
 
   private shownEnergy = -1;
@@ -137,10 +140,11 @@ export class Hud {
         const row = document.createElement('li');
         if (index === latest) row.className = 'latest';
         const reached = entry.won ? 'cleared' : `round ${entry.round}`;
+        const place = entry.arena ? `${entry.arena} · ` : '';
         for (const text of [
           `${index + 1}`,
           `${entry.score}`,
-          `${entry.difficulty} · ${reached}`,
+          `${place}${entry.difficulty} · ${reached}`,
           entry.date,
         ]) {
           const cell = document.createElement('span');
@@ -150,6 +154,11 @@ export class Hud {
         return row;
       }),
     );
+  }
+
+  showArena(name: string, blurb: string): void {
+    setText(this.arenaName, name);
+    setText(this.arenaBlurb, blurb);
   }
 
   setMuted(muted: boolean): void {
@@ -208,6 +217,7 @@ export class Hud {
     const visible = phase === 'ready' || phase === 'won' || phase === 'lost';
     this.screen.hidden = !visible;
     this.help.hidden = phase !== 'ready';
+    this.arenaPick.hidden = phase !== 'ready' && !director.over;
     if (!visible) return;
 
     const tally = `Score ${director.score}. ${sim.shattered} broken · ${sim.ringOuts} knocked off`;

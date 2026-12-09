@@ -2,8 +2,10 @@
 // how hot a patch looks, so anything that glows is genuinely moving.
 
 // Signed distance to the edge of each region, in grid cells, packed so that
-// 0.5 is the edge itself. r: membrane, g: gel, b: pinned.
+// 0.5 is the edge itself. uRegions: r membrane, b pinned.
+// uMaterials: r gel, g drumskin, b slack.
 uniform sampler2D uRegions;
+uniform sampler2D uMaterials;
 uniform float uNodes;
 uniform float uReach;
 uniform float uTime;
@@ -24,6 +26,10 @@ const vec3 HOT = vec3(1.00, 0.22, 0.52);
 const vec3 FLARE = vec3(1.00, 0.80, 0.42);
 const vec3 GEL_BODY = vec3(0.050, 0.014, 0.090);
 const vec3 GEL_LINE = vec3(0.62, 0.34, 1.00);
+const vec3 SKIN_BODY = vec3(0.030, 0.046, 0.075);
+const vec3 SKIN_LINE = vec3(0.80, 0.94, 1.00);
+const vec3 SLACK_BODY = vec3(0.016, 0.032, 0.018);
+const vec3 SLACK_LINE = vec3(0.34, 0.95, 0.46);
 const vec3 STEEL = vec3(0.030, 0.038, 0.055);
 // A low light makes shallow slopes read clearly.
 const vec3 KEY_LIGHT = normalize(vec3(0.55, 0.50, 0.40));
@@ -47,7 +53,10 @@ void main() {
   vec3 edge = (texture(uRegions, regionUv).rgb - 0.5) * 2.0 * uReach;
   if (edge.r < 0.0) discard;
 
-  float gel = coverage(edge.g);
+  vec3 kind = (texture(uMaterials, regionUv).rgb - 0.5) * 2.0 * uReach;
+  float gel = coverage(kind.r);
+  float skin = coverage(kind.g);
+  float slack = coverage(kind.b);
   float pinned = coverage(edge.b);
 
   vec3 normal = normalize(vNormal);
@@ -60,12 +69,16 @@ void main() {
   vec3 glow = mix(COOL, HOT, smoothstep(0.15, 0.62, energy));
   glow = mix(glow, FLARE, smoothstep(0.72, 1.00, energy));
   glow = mix(glow, GEL_LINE, gel * (1.0 - energy));
+  glow = mix(glow, SKIN_LINE, skin * (1.0 - energy));
+  glow = mix(glow, SLACK_LINE, slack * (1.0 - energy));
 
   float diffuse = max(dot(normal, KEY_LIGHT), 0.0);
   float sheen = pow(max(dot(normal, normalize(KEY_LIGHT + view)), 0.0), 60.0);
   float fresnel = pow(1.0 - max(dot(normal, view), 0.0), 3.0);
 
   vec3 body = mix(BASE, GEL_BODY, gel);
+  body = mix(body, SKIN_BODY, skin);
+  body = mix(body, SLACK_BODY, slack);
   vec3 color = body * (0.15 + 2.2 * diffuse);
   color *= 1.0 + clamp(vWorld.y, -0.45, 0.45) * 1.8;
   color += vec3(0.03, 0.08, 0.15) * fresnel;
@@ -83,14 +96,21 @@ void main() {
 
   float fine = gridLines(vWorld.xz, 1.0, 0.012);
   float major = gridLines(vWorld.xz, 5.0, 0.028);
-  float lines = fine * mix(0.30, 0.10, gel) + major * 0.80;
+  float lines = fine * mix(0.30, 0.10, max(gel, slack)) + major * 0.80;
+  // Drumskin is drawn tight, with a finer weave; slack hangs loose, in wavy diagonals.
+  lines += gridLines(vWorld.xz, 0.5, 0.008) * skin * 0.22;
+  vec2 loose = vWorld.xz + 0.12 * sin(vWorld.zx * 2.2 + uTime * 0.6);
+  lines += gridLines(vec2(loose.x + loose.y, loose.x - loose.y), 1.4, 0.014) * slack * 0.30;
   color += glow * lines * (0.30 + 3.0 * energy);
 
   // Gel reads as a field of slow pulsing dots, so it is recognisable without colour too.
   vec2 dotCell = fract(vWorld.xz * 2.0) - 0.5;
   float dots = 1.0 - smoothstep(0.09, 0.15, length(dotCell));
   color += GEL_LINE * dots * gel * (0.14 + 0.06 * sin(uTime * 1.7 + vWorld.x * 0.6));
-  color += GEL_LINE * (1.0 - smoothstep(0.0, 0.22, abs(edge.g))) * 0.55 * (1.0 - pinned);
+  // Each material is outlined, so its border is clear even where the colours are close.
+  vec3 border = 1.0 - smoothstep(0.0, 0.22, abs(kind));
+  color +=
+    (GEL_LINE * border.r + SKIN_LINE * border.g + SLACK_LINE * border.b) * 0.55 * (1.0 - pinned);
 
   // The clamped rim is dark plating with a lit seam where the free membrane starts.
   vec3 plating = STEEL * (0.5 + 1.4 * diffuse) + vec3(0.5, 0.8, 1.0) * sheen * 0.12;

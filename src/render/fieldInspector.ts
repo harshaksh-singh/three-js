@@ -1,9 +1,16 @@
 import type { Ball } from '../sim/ball';
 import { CELL_FREE, CELL_PINNED, CELL_VOID } from '../sim/layout';
-import { GEL } from '../sim/materials';
 import { COURANT_LIMIT, type Membrane, type SurfaceSample } from '../sim/membrane';
 
 const MODES = ['height', 'velocity', 'layout'] as const;
+
+// One colour per material id, for the layout view: rubber, gel, drumskin, slack.
+const LAYOUT_COLORS = [
+  [14, 70, 120],
+  [120, 60, 200],
+  [150, 190, 220],
+  [50, 150, 70],
+];
 export type InspectorMode = (typeof MODES)[number];
 
 /** Value that maps to full colour in each mode. */
@@ -86,7 +93,7 @@ export class FieldInspector {
 
   private updateCaption(): void {
     const scale = FULL_SCALE[this.mode];
-    const range = this.mode === 'layout' ? 'rubber / gel / pinned' : `±${scale} ${UNIT[this.mode]}`;
+    const range = this.mode === 'layout' ? 'materials' : `±${scale} ${UNIT[this.mode]}`;
     this.caption.textContent = `FIELD · ${this.mode.toUpperCase()} · ${range}`;
   }
 
@@ -107,10 +114,7 @@ export class FieldInspector {
         g = 82;
         b = 98;
       } else if (cell === CELL_FREE && this.mode === 'layout') {
-        const gel = materials[i] === GEL;
-        r = gel ? 120 : 14;
-        g = gel ? 60 : 70;
-        b = gel ? 200 : 120;
+        [r, g, b] = LAYOUT_COLORS[materials[i]] ?? LAYOUT_COLORS[0];
       } else if (cell === CELL_FREE) {
         // Blue below rest, red above, black at rest.
         const t = Math.max(-1, Math.min(1, values[i] / scale));

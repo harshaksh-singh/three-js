@@ -50,6 +50,17 @@ function forEachNodeInDisc(
   }
 }
 
+export function paintPatch(layout: ArenaLayout, patch: Patch): void {
+  const material = patch.material ?? GEL;
+  forEachNodeInDisc(
+    layout,
+    patch.x,
+    patch.z,
+    patch.radius,
+    (i) => (layout.materials[i] = material),
+  );
+}
+
 /** A square sheet that fills the grid and has open edges all round. */
 export function sheetLayout(size: number, spacing: number): ArenaLayout {
   const layout = emptyLayout(size, spacing);
@@ -63,6 +74,8 @@ export interface Patch {
   x: number;
   z: number;
   radius: number;
+  /** Material id. Gel if left out. */
+  material?: number;
 }
 
 /** Direction of its middle and angular width, in radians. */
@@ -77,7 +90,10 @@ export interface DrumOptions {
   /** Including the rim. */
   radius: number;
   rimWidth: number;
+  /** Round patches of another material, painted in order. */
   gelPatches?: readonly Patch[];
+  /** Material of the floor outside any patch. Rubber if left out. */
+  floor?: number;
   /** Where the rim is missing, the membrane runs out to an open edge. */
   gaps?: readonly Arc[];
 }
@@ -90,8 +106,9 @@ function angleBetween(a: number, b: number): number {
 }
 
 export function drumLayout(options: DrumOptions): ArenaLayout {
-  const { size, spacing, radius, rimWidth, gelPatches = [], gaps = [] } = options;
+  const { size, spacing, radius, rimWidth, gelPatches = [], gaps = [], floor = RUBBER } = options;
   const layout = emptyLayout(size, spacing);
+  layout.materials.fill(floor);
 
   const reach = nodeCoord(layout, size - 2);
   if (radius > reach) {
@@ -115,7 +132,7 @@ export function drumLayout(options: DrumOptions): ArenaLayout {
   }
 
   for (const patch of gelPatches) {
-    forEachNodeInDisc(layout, patch.x, patch.z, patch.radius, (i) => (layout.materials[i] = GEL));
+    paintPatch(layout, patch);
   }
   return layout;
 }

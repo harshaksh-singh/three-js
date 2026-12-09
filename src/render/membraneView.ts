@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CELL_PINNED, CELL_VOID } from '../sim/layout';
-import { GEL } from '../sim/materials';
+import { DRUMSKIN, GEL, SLACK } from '../sim/materials';
 import type { Membrane } from '../sim/membrane';
 import fragmentShader from './shaders/membrane.frag.glsl?raw';
 import vertexShader from './shaders/membrane.vert.glsl?raw';
@@ -21,6 +21,8 @@ export class MembraneView {
   private readonly fieldTexture: THREE.DataTexture;
   private readonly regionData: Uint8Array;
   private readonly regionTexture: THREE.DataTexture;
+  private readonly materialData: Uint8Array;
+  private readonly materialTexture: THREE.DataTexture;
   private readonly blobs = Array.from({ length: MAX_BLOBS }, () => new THREE.Vector4());
 
   constructor(private readonly membrane: Membrane) {
@@ -45,6 +47,11 @@ export class MembraneView {
     this.regionTexture.minFilter = THREE.LinearFilter;
     this.regionTexture.magFilter = THREE.LinearFilter;
 
+    this.materialData = new Uint8Array(size * size * 4);
+    this.materialTexture = new THREE.DataTexture(this.materialData, size, size, THREE.RGBAFormat);
+    this.materialTexture.minFilter = THREE.LinearFilter;
+    this.materialTexture.magFilter = THREE.LinearFilter;
+
     const material = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader,
@@ -53,6 +60,7 @@ export class MembraneView {
       uniforms: {
         uField: { value: this.fieldTexture },
         uRegions: { value: this.regionTexture },
+        uMaterials: { value: this.materialTexture },
         uSpacing: { value: spacing },
         uNodes: { value: size },
         uReach: { value: EDGE_REACH },
@@ -90,9 +98,16 @@ export class MembraneView {
     const data = this.regionData;
     data.fill(255);
     writeEdgeDistance(size, (i) => cells[i] !== CELL_VOID, data, 0);
-    writeEdgeDistance(size, (i) => cells[i] !== CELL_VOID && materials[i] === GEL, data, 1);
     writeEdgeDistance(size, (i) => cells[i] === CELL_PINNED, data, 2);
     this.regionTexture.needsUpdate = true;
+
+    // One channel per material other than rubber, which is whatever is left.
+    const made = (id: number) => (i: number) => cells[i] !== CELL_VOID && materials[i] === id;
+    this.materialData.fill(0);
+    writeEdgeDistance(size, made(GEL), this.materialData, 0);
+    writeEdgeDistance(size, made(DRUMSKIN), this.materialData, 1);
+    writeEdgeDistance(size, made(SLACK), this.materialData, 2);
+    this.materialTexture.needsUpdate = true;
   }
 
   showReticle(x: number, z: number, radius: number, charge: number): void {

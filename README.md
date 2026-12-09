@@ -9,8 +9,8 @@ other waves.
 
 ## Status
 
-The game is being built in milestones. This is a playable prototype: one arena, five kinds of
-enemy including two bosses, and a twenty-round campaign that can be won or lost.
+The game is being built in milestones. This is a playable prototype: five arenas, seven kinds
+of enemy including two bosses, and a twenty-round campaign that can be won or lost.
 
 | Milestone                                            | State       |
 | ---------------------------------------------------- | ----------- |
@@ -18,18 +18,25 @@ enemy including two bosses, and a twenty-round campaign that can be won or lost.
 | Wave solver, membrane rendering, field inspector     | Done        |
 | Player ball: contact with the floor, rolling         | Done        |
 | Jump, charged stomp, dive, anchor, energy            | Done        |
-| Enemies: Roller, Hopper, Brute; ramming              | Done        |
+| Enemies: Roller, Hopper, Brute, Splitter; ramming    | Done        |
 | Bosses: the Warden and the Tyrant                    | Done        |
 | Twenty rounds, lives, difficulty, winning and losing | Done        |
 | Upgrades between rounds, score, high-score table     | Done        |
 | Five arenas, five floor materials, glass that tears  | Done        |
-| Arena-changing bosses, aimed slam, tutorial          | Not started |
+| Parry, chain bonus, bosses that break the rim        | Done        |
+| Training mode, settings menu, gamepad                | Done        |
+| Aimed slam, more enemies and bosses                  | Not started |
 | Sound effects and music                              | Done        |
 
 ## How to play
 
 **Goal:** survive all twenty rounds on the Drum. Break every enemy before they knock you off
 the edge. A life is lost each time you fall. Round 10 and round 20 are boss rounds.
+
+New to it? Press `T` on the start screen. Training walks through the controls one at a time,
+with a Roller to practise on, and nothing is lost by falling off.
+
+![Training](docs/media/training.png)
 
 ### Why enemies blast
 
@@ -47,20 +54,30 @@ the edge. A life is lost each time you fall. Round 10 and round 20 are boss roun
 
 ### The enemies
 
-| Enemy  | Looks like         | What it does                                           | How to beat it                               |
-| ------ | ------------------ | ------------------------------------------------------ | -------------------------------------------- |
-| Roller | Pink, round        | Chases and rams                                        | One stomp                                    |
-| Hopper | Green, pointed     | Jumps over a wave it feels coming                      | Hit it again while it glows amber on landing |
-| Brute  | Orange, large      | Rams harder; takes two hits                            | Two stomps                                   |
-| Warden | Blue-white, ringed | Boss of round 10. Six plates. Its ram is nearly a fall | Stomp from close, then get out of its way    |
-| Tyrant | Violet, two rings  | Boss of round 20. Nine plates, and it jumps waves      | Stomp just after it lands                    |
+| Enemy    | Looks like         | What it does                                           | How to beat it                               |
+| -------- | ------------------ | ------------------------------------------------------ | -------------------------------------------- |
+| Roller   | Pink, round        | Chases and rams                                        | One stomp                                    |
+| Hopper   | Green, pointed     | Jumps over a wave it feels coming                      | Hit it again while it glows amber on landing |
+| Brute    | Orange, large      | Rams harder; takes two hits                            | Two stomps                                   |
+| Splitter | Teal, large        | From round 11. Breaks into three Mites                 | One stomp, then be ready for what comes out  |
+| Mite     | Teal, tiny         | Fast and light. Cannot be hurt until it has landed     | A half stomp once it is rolling              |
+| Warden   | Blue-white, ringed | Boss of round 10. Six plates. Its ram is nearly a fall | Stomp from close, then get out of its way    |
+| Tyrant   | Violet, two rings  | Boss of round 20. Nine plates, and it jumps waves      | Stomp just after it lands                    |
 
 Enemies get faster, quicker to ram and a little harder to break with every round.
+
+Both bosses break the arena as they weaken. The Warden knocks a hole in the rim when it is
+down to three plates, the Tyrant at six and again at three. The hole opens on the far side
+from the boss, and anything can go through it, you included.
 
 ### Staying alive
 
 - **Enemies ram.** They flash white and swell, then launch in a straight line. A hit knocks
   you back and takes your grip for a moment. Roll aside, jump over it, or hold anchor.
+- **Parry.** Drop the anchor only in the last fifth of a second before a ram lands and the
+  enemy is thrown back the way it came, dazed for twice as long as usual, and you get some
+  energy back. The anchor has to have been up for half a second first, so mashing the key
+  does not work.
 - **Stomps cost energy.** The amber bar at the top drains with each stomp or dive and while
   you anchor, and refills when you do none of those.
 - **Mind the gaps.** Most of the rim is clamped and will usually turn you back. The four
@@ -114,7 +131,9 @@ round starts when you have chosen.
 ### Score
 
 You score for every enemy (more for bigger ones, and half as much again for knocking one off
-the edge), for each round cleared, and for lives left if you win. Hard is worth more than
+the edge), for each round cleared, and for lives left if you win. One shockwave that takes
+several enemies is a chain: each enemy after the first is worth half as much again, up to
+three times the usual at five. A parry scores a little too. Hard is worth more than
 Normal, and Easy less. Your best eight games are kept in the browser and shown on the start
 and end screens.
 
@@ -162,22 +181,28 @@ Then open the address Vite prints, normally http://localhost:5173.
 
 ### Controls
 
-| Input                     | Action                                                    |
-| ------------------------- | --------------------------------------------------------- |
-| `W` `A` `S` `D` or arrows | Roll                                                      |
-| `Space`                   | Jump. Pushing off kicks the floor; landing hits it        |
-| Hold left mouse or `F`    | Charge a stomp; release to slam. In the air: dive         |
-| Hold `Shift`              | Anchor: twice the weight, a deeper dent, slow             |
-| Right mouse button        | Orbit the camera                                          |
-| Mouse wheel               | Zoom                                                      |
-| `F2`                      | Show or hide the field inspector                          |
-| `Tab`                     | Switch the inspector between height / velocity / layout   |
-| `Enter`                   | Start, or play again once a game is over                  |
-| `1` `2` `3`               | Difficulty on the start screen; an upgrade between rounds |
-| `Q` `E`                   | Previous or next arena, on the start screen               |
-| `P`                       | Pause and resume                                          |
-| `M`                       | Sound on or off (remembered)                              |
-| `R`                       | Back to the start screen                                  |
+| Input                     | Action                                                        |
+| ------------------------- | ------------------------------------------------------------- |
+| `W` `A` `S` `D` or arrows | Roll                                                          |
+| `Space`                   | Jump. Pushing off kicks the floor; landing hits it            |
+| Hold left mouse or `F`    | Charge a stomp; release to slam. In the air: dive             |
+| Hold `Shift`              | Anchor: twice the weight, a deeper dent, slow. Timed, a parry |
+| Right mouse button        | Orbit the camera                                              |
+| Mouse wheel               | Zoom                                                          |
+| `F2`                      | Show or hide the field inspector                              |
+| `Tab`                     | Switch the inspector between height / velocity / layout       |
+| `Enter`                   | Start, or play again once a game is over                      |
+| `1` `2` `3`               | Difficulty on the start screen; an upgrade between rounds     |
+| `Q` `E`                   | Previous or next arena, on the start screen                   |
+| `T`                       | Training, from the start screen. `N` skips a lesson           |
+| `O`                       | Settings: volumes and graphics. `Esc` closes them             |
+| `P`                       | Pause and resume                                              |
+| `M`                       | Sound on or off (remembered)                                  |
+| `R`                       | Back to the start screen                                      |
+
+A gamepad works alongside the keyboard: left stick or d-pad to roll, `A` to jump, `X` or the
+right trigger to stomp, `B` or either left shoulder button to anchor, `Start` to pause and `Y`
+to start a game.
 
 ## Scripts
 
@@ -197,12 +222,12 @@ The first end-to-end run needs a browser: `npx playwright install chromium`.
 
 ```
 src/
-  sim/      wave solver, balls and their contact with the floor, player, enemies, rounds.
-            No rendering code; runs in Node.
+  sim/      wave solver, balls and their contact with the floor, player, enemies, rounds,
+            training lessons. No rendering code; runs in Node.
   core/     fixed-timestep loop
   render/   membrane mesh and shaders, ball views, backdrop, field inspector
-  input/    keyboard and mouse
-  ui/       lives, round banners, start and end screens
+  input/    keyboard, mouse and gamepad
+  ui/       lives, round banners, start and end screens, training, settings, high scores
   audio/    sound effects and music, synthesised with the Web Audio API
   main.ts   wires it all together
 tests/

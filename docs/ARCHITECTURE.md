@@ -22,13 +22,13 @@ anything, and the game would be lying to them. So the code is split along that l
             └────────────────────────────────────────────────────┘
 ```
 
-| Folder    | Responsibility                                       | May import                   |
-| --------- | ---------------------------------------------------- | ---------------------------- |
-| `sim/`    | Game state and how it changes                        | the Rapier physics engine    |
-| `core/`   | Timing that is independent of both sim and rendering | nothing                      |
-| `render/` | Turning sim state into pictures                      | `sim/` (read only), Three.js |
-| `input/`  | Turning mouse and keyboard into sim-space intentions | `sim/` (read only), Three.js |
-| `main.ts` | Creating the pieces and running the loop             | everything                   |
+| Folder    | Responsibility                                                | May import                   |
+| --------- | ------------------------------------------------------------- | ---------------------------- |
+| `sim/`    | Game state and how it changes                                 | the Rapier physics engine    |
+| `core/`   | Timing that is independent of both sim and rendering          | nothing                      |
+| `render/` | Turning sim state into pictures                               | `sim/` (read only), Three.js |
+| `input/`  | Turning mouse, keyboard and gamepad into sim-space intentions | `sim/` (read only), Three.js |
+| `main.ts` | Creating the pieces and running the loop                      | everything                   |
 
 `sim/` has no Three.js and no DOM in it; its only outside dependency is the Rapier physics
 engine. That is what lets the unit tests run the real simulation in plain Node, with no
@@ -185,7 +185,7 @@ wave into the membrane directly.
 
 ### Enemies
 
-`Enemy` holds what every enemy shares, and `Hopper` adds the jump. The five kinds are those
+`Enemy` holds what every enemy shares, and `Hopper` adds the jump. The seven kinds are those
 two classes with different numbers, listed in `sim/kinds.ts`.
 
 | State   | What it does                                                        |
@@ -198,6 +198,17 @@ two classes with different numbers, listed in `sim/kinds.ts`.
 A ram's damage is the collision itself, resolved by Rapier from the two masses and speeds.
 The only thing the game adds is that the player loses grip for a moment, so the knock carries
 somewhere. An anchored player keeps its grip.
+
+A parry is decided at the same moment a hit would be: when a dashing enemy comes within
+reach, it asks the player. If the anchor dropped within the last 0.22 s, the enemy's
+velocity is reversed before the two bodies touch, so the physics engine never sees a
+collision, and the enemy goes into a long recovery without the bracing a landed ram gives
+it. Any push the player took from an enemy that was already touching is cancelled.
+
+What a kind leaves behind when it breaks is a table too (`SPLITS`). The simulation spawns
+the pieces around the spot with an outward kick and the same hardening as the parent. They
+are ordinary new enemies, so the arming time that covers every enemy's own landing also
+keeps them out of the wave that made them.
 
 A Hopper samples the membrane's vertical speed at points around itself each step; if any is
 fast, it pushes off (up for the Hopper, down by the same impulse for the floor). After
@@ -295,6 +306,13 @@ becomes void. Two details matter:
 
 A reset mends the glass, so each game starts on a whole floor.
 
+Bosses reuse this. `Membrane.breach()` voids every node within a radius, rim included,
+through the same bookkeeping as a tear: the nodes are listed in `torn`, the layout version
+goes up so the view redraws its outlines, and a reset puts back whatever each node was. The
+simulation calls it when a boss's plates reach the marks in `BREACHES`, at the outer edge
+on the far side from the boss, and reports a `breach` event so the hoop drawn around the
+arena can be rebuilt with a matching gap.
+
 ### Upgrades and score
 
 Upgrades are data (`sim/upgrades.ts`): a list, and one function that turns the levels taken
@@ -309,9 +327,27 @@ The Director owns the levels and hands the player its boosts each step.
   that fire later, through the same kick as the original.
 
 The Director also keeps the score, since it already sees every enemy go and every round end.
+The simulation counts how many enemies the live shockwave has taken and passes that along
+with each one, which is all the chain bonus needs.
 The high-score table is outside the simulation, in `ui/scores.ts`: pure functions for
 inserting and validating entries, and a thin wrapper around the browser's storage that is
 passed in, so the logic is tested without a browser.
+
+### Training, settings and the gamepad
+
+Training (`sim/training.ts`) is a list of lessons and a small class that watches the
+simulation: it reads the events of each frame and a few numbers, decides whether the lesson
+is passed, and keeps a practice enemy on the arena for lessons that need one. It runs while
+no game is in progress, so falling off costs nothing, and it changes no rule. That keeps
+it testable against the real simulation like everything else in `sim/`.
+
+Settings (`ui/settings.ts`) follow the high-score table's shape: pure functions for
+stepping and validating values, with storage passed in. Volumes scale the audio engine's
+three buses; the graphics choice pins the quality governor or leaves it automatic.
+
+The gamepad (`input/gamepad.ts`) is pure functions over the part of a browser `Gamepad`
+that is read, so the dead zone and button mapping are tested in Node. `Controls` adds the
+pad to whatever the keyboard gave.
 
 ### How the difficulty was set
 
@@ -363,10 +399,10 @@ audio/      cues.ts    which music fits the game's phase; where a sound sits lef
 
 ## Testing
 
-| Level      | Tool                         | What it covers                                                                                                                     |
-| ---------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Unit       | Vitest                       | The solver against known physics; contact; player moves; every enemy kind; rounds and difficulty; reported events; the music score |
-| End to end | Playwright                   | The built game boots in Chromium, takes keyboard input, breaks an enemy, pauses, loses and restarts, and produces sound            |
-| Static     | TypeScript, ESLint, Prettier | Types, lint rules, formatting                                                                                                      |
+| Level      | Tool                         | What it covers                                                                                                                                                                                        |
+| ---------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit       | Vitest                       | The solver against known physics; contact; player moves; every enemy kind; rounds and difficulty; parries, chains and breaches; training; settings; gamepad mapping; reported events; the music score |
+| End to end | Playwright                   | The built game boots in Chromium, takes keyboard input, breaks an enemy, pauses, loses and restarts, runs the training, changes settings, breaks the rim, and produces sound                          |
+| Static     | TypeScript, ESLint, Prettier | Types, lint rules, formatting                                                                                                                                                                         |
 
 All of them run in CI on every push (`.github/workflows/ci.yml`).

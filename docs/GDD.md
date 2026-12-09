@@ -52,10 +52,16 @@ The player is the Weight: a small, dense ball.
 | Stomp (hold to charge) | A ring wave; charge sets its strength and width            |
 | Aimed slam             | A directional beam of wave energy                          |
 | Anchor (hold)          | Become heavy: deeper dent, hard to throw, slow             |
+| Parry (timed anchor)   | A ram that lands on a fresh anchor is thrown back          |
 
 Stomps, dives and anchoring draw on one reserve of energy that refills when none of them is
 in use. A full stomp takes most of it, so attacking and defending compete for the same
 resource and neither can be held down forever.
+
+A parry is the anchor dropped in the last 0.22 seconds before a ram lands. The enemy leaves
+at half its ram speed, stays dazed for twice its usual recovery, and the player gets a
+quarter of the energy bar back. The window only opens if the anchor has been up for half a
+second, so it rewards reading the wind-up and not hammering the key.
 
 The aimed slam is a short row of five impulses fired with small delays between them. The
 delays steer the combined wave into a beam. It trades width for reach.
@@ -97,15 +103,21 @@ which is a narrow window: near the rim a plain jump can be enough.
 Every enemy reads the same surface data the player's body uses. A short list of active wave
 fronts lets them estimate when a wave will reach them.
 
-| Enemy   | Behaviour                              | Counter                                             |
-| ------- | -------------------------------------- | --------------------------------------------------- |
-| Roller  | Chases; drifts downhill                | Lure it into your dent, then stomp                  |
-| Brute   | A heavier Roller that takes two hits   | Two stomps; do not stand in front of it             |
-| Hopper  | Jumps just before a wave arrives       | Two staggered waves; the second catches the landing |
-| Surfer  | Rides crests to gain speed             | Stand in gel, or cancel the wave it rides           |
-| Limpet  | Clamps down and becomes a pinned point | Reflect a wave into it while it moves               |
-| Stomper | Makes its own waves                    | Parry, or add your wave to its wave                 |
-| Leech   | Slackens the floor around itself       | Kill it first, or use its slack zone                |
+| Enemy    | Behaviour                              | Counter                                              |
+| -------- | -------------------------------------- | ---------------------------------------------------- |
+| Roller   | Chases; drifts downhill                | Lure it into your dent, then stomp                   |
+| Brute    | A heavier Roller that takes two hits   | Two stomps; do not stand in front of it              |
+| Hopper   | Jumps just before a wave arrives       | Two staggered waves; the second catches the landing  |
+| Splitter | Breaks into three Mites                | Break it, then catch the Mites once they have landed |
+| Surfer   | Rides crests to gain speed             | Stand in gel, or cancel the wave it rides            |
+| Limpet   | Clamps down and becomes a pinned point | Reflect a wave into it while it moves                |
+| Stomper  | Makes its own waves                    | Parry, or add your wave to its wave                  |
+| Leech    | Slackens the floor around itself       | Kill it first, or use its slack zone                 |
+
+Roller, Brute, Hopper and Splitter are built. A Splitter's Mites are tiny and so light that
+the floor throws them about, but they cannot be hurt for a second and a half after they
+appear, so the wave that broke the Splitter never takes them as well. Surfer, Limpet,
+Stomper and Leech are not built.
 
 ### How enemies threaten the player
 
@@ -148,7 +160,12 @@ Built so far, as tougher versions of the ordinary enemies:
 - **The Tyrant** (round 20): nine plates, the Warden's ram and a Hopper's jump. It can only
   be hurt in the window after it lands.
 
-Planned, and not built: bosses that change the arena itself. **The Tuner** retunes sectors
+Both break the arena as they weaken: the Warden knocks a hole in the rim at three plates
+left, the Tyrant at six and at three. The hole opens on the side furthest from the boss
+(the second a quarter of the way round from the first), so it never drops the boss itself,
+and it is one more way off for everything else on the floor.
+
+Planned, and not built: bosses that change the arena in larger ways. **The Tuner** retunes sectors
 and drives the floor into standing waves; **The Seamstress** cuts tears and stitches in new
 materials; **Undertow** moves beneath the membrane.
 
@@ -183,7 +200,9 @@ aimed slam), Counterphase (a wider parry window), Peg Belt (carry two pegs) and 
 ### Score
 
 Points per enemy by kind, half as much again for a ring-out, a bonus per round that grows
-with the round's number, and a bonus per life left on winning. Difficulty scales all of it.
+with the round's number, and a bonus per life left on winning. A shockwave that takes more
+than one enemy pays half as much again for each one after the first, up to five; a parry
+pays a small fixed amount. Difficulty scales all of it.
 The best eight games are kept in the browser.
 
 ## 9. Arenas
@@ -236,20 +255,20 @@ one round makes you want another.
 
 **Milestones**
 
-| #   | Content                                          | State |
-| --- | ------------------------------------------------ | ----- |
-| 0   | Project setup, tests, CI                         | Done  |
-| 1   | Wave solver, membrane rendering, field inspector | Done  |
-| 2a  | Player ball, movement, contact with the floor    | Done  |
-| 2b  | Jump, landing, charged stomp, dive, anchor       | Done  |
-| 2c  | The Roller                                       | Done  |
-| 2d  | The Hopper, rounds, lives, win and lose          |       |
-| 3   | More materials, tears, pegs, remaining enemies   |       |
-| 4   | Aimed slam, parry, upgrades, save                |       |
-| 5   | Five arenas, the Tuner                           |       |
-| 6   | The Seamstress, Undertow, ending                 |       |
-| 7   | Audio, menus, tutorial, visual polish            |       |
-| 8   | Balance, performance                             |       |
+| #   | Content                                          | State                                |
+| --- | ------------------------------------------------ | ------------------------------------ |
+| 0   | Project setup, tests, CI                         | Done                                 |
+| 1   | Wave solver, membrane rendering, field inspector | Done                                 |
+| 2a  | Player ball, movement, contact with the floor    | Done                                 |
+| 2b  | Jump, landing, charged stomp, dive, anchor       | Done                                 |
+| 2c  | The Roller                                       | Done                                 |
+| 2d  | The Hopper, rounds, lives, win and lose          | Done                                 |
+| 3   | More materials, tears, pegs, remaining enemies   | Part: materials, tears, the Splitter |
+| 4   | Aimed slam, parry, upgrades, save                | Part: parry, upgrades, high scores   |
+| 5   | Five arenas, the Tuner                           | Part: five arenas                    |
+| 6   | The Seamstress, Undertow, ending                 |                                      |
+| 7   | Audio, menus, tutorial, visual polish            | Part: audio, settings, training      |
+| 8   | Balance, performance                             | Part: adaptive resolution            |
 
 Work stops after milestone 2d until the minimum version has been played and judged. If time
 runs short later, the cut order is: Undertow, the aimed slam, the Ring, the Leech.

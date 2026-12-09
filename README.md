@@ -5,8 +5,6 @@ physics. You do not hit enemies directly. You stomp, the surface carries the wav
 does the work: it travels, bounces off the rim, slows down in heavy material and adds up with
 other waves.
 
-![The Warden, a Brute, a Hopper and a Roller closing in on a charged stomp](docs/media/prototype.png)
-
 ![The start screen](docs/media/start-screen.png)
 
 ## Status
@@ -82,6 +80,8 @@ Pick one on the start screen with `Q` and `E`. Each plays the same twenty rounds
 | The Glasshouse | Circle with three panes of glass        | A hard stomp breaks the glass away, for you and for them |
 
 ![The Glasshouse](docs/media/glasshouse.png)
+
+![The Raft](docs/media/raft.png)
 
 ### The floor
 

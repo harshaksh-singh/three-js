@@ -4,7 +4,7 @@ import type { Membrane, SurfaceSample } from './membrane';
 import type { RAPIER } from './physics';
 import type { Player } from './player';
 
-export type EnemyKind = 'roller' | 'hopper' | 'brute' | 'warden' | 'tyrant';
+export type EnemyKind = 'roller' | 'hopper' | 'brute' | 'splitter' | 'mite' | 'warden' | 'tyrant';
 
 export type EnemyState = 'chase' | 'windup' | 'dash' | 'recover';
 
@@ -36,7 +36,7 @@ export interface EnemyTuning {
   stagger: number;
 }
 
-export type EnemyCue = 'windup' | 'dash' | 'hop' | 'crack';
+export type EnemyCue = 'windup' | 'dash' | 'hop' | 'crack' | 'parry';
 
 export interface EnemyContext {
   player: Player;
@@ -58,6 +58,11 @@ const BRACED_STEPS = Math.round(0.35 * SIM_HZ);
 // Metres. A wave's trough also drops the floor from under an enemy, so only a real rise
 // counts as a flight.
 const FLIGHT_RISE = 0.12;
+// A parried enemy leaves at this share of its ram speed, and is dazed for this many times
+// its usual recovery.
+const PARRY_BOUNCE = 0.5;
+const PARRY_DAZE = 2;
+
 /** Tougher tuning for later rounds. A threat of 0 returns the tuning untouched. */
 export function hardened(tuning: EnemyTuning, threat: number): EnemyTuning {
   if (threat <= 0) return tuning;
@@ -81,6 +86,12 @@ export class Enemy {
   broken = false;
   state: EnemyState = 'chase';
   readonly cues: EnemyCue[] = [];
+  /** What it was hardened by when it dropped in. Anything it splits into gets the same. */
+  threat = 0;
+  /** Holes it has knocked in the rim so far. Only bosses do. */
+  breaches = 0;
+  /** Thrown back by a parry and not yet steering again. */
+  dazed = false;
 
   protected age = 0;
   private timer = 0;
@@ -160,6 +171,10 @@ export class Enemy {
       case 'dash':
         if (!this.ramLanded && distance < ball.radius + target.radius + HIT_MARGIN) {
           this.ramLanded = true;
+          if (context.player.parry()) {
+            this.throwBack(dx / distance, dz / distance);
+            break;
+          }
           context.player.stagger(this.tuning.stagger);
         }
         if (--this.timer <= 0) {
@@ -169,7 +184,10 @@ export class Enemy {
         break;
 
       case 'recover':
-        if (--this.timer <= 0) this.state = 'chase';
+        if (--this.timer <= 0) {
+          this.state = 'chase';
+          this.dazed = false;
+        }
         break;
     }
   }
@@ -234,6 +252,23 @@ export class Enemy {
     }
     ball.fx += ax * ball.mass;
     ball.fz += az * ball.mass;
+  }
+
+  /**
+   * Sent back the way it came before the two ever touch. It is not braced the way it is
+   * after a ram that lands, so a stomp can catch it while it is dazed.
+   */
+  private throwBack(towardX: number, towardZ: number): void {
+    const ball = this.ball;
+    const speed = this.tuning.ramSpeed * PARRY_BOUNCE;
+    ball.kick(
+      (-towardX * speed - ball.vx) * ball.mass,
+      0,
+      (-towardZ * speed - ball.vz) * ball.mass,
+    );
+    this.dazed = true;
+    this.enter('recover', this.tuning.ramRecover * PARRY_DAZE);
+    this.cues.push('parry');
   }
 
   private enter(state: EnemyState, seconds: number): void {

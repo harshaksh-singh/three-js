@@ -71,6 +71,7 @@ export class Membrane {
   private readonly tearsAt: Float32Array;
   /** Torn since the last reset, so a reset can mend them. */
   private readonly lost: number[] = [];
+  private readonly lostCell: number[] = [];
   private readonly hold: Uint8Array;
   private version = 0;
 
@@ -227,8 +228,9 @@ export class Membrane {
     this.torn.length = 0;
 
     if (this.lost.length > 0) {
-      for (const i of this.lost) this.cells[i] = CELL_FREE;
+      this.lost.forEach((i, n) => (this.cells[i] = this.lostCell[n]));
       this.lost.length = 0;
+      this.lostCell.length = 0;
       this.refresh();
     }
   }
@@ -378,11 +380,47 @@ export class Membrane {
 
     for (const i of torn) this.cells[i] = CELL_VOID;
     this.dropShards();
-    for (const i of torn) {
-      this.previousHeight[i] = 0;
-      this.lost.push(i);
-    }
+    for (const i of torn) this.forget(i, CELL_FREE);
     this.refresh();
+  }
+
+  /**
+   * Knocks out everything within `radius` of a point, floor and rim alike. The nodes are
+   * added to `torn`, and `reset()` puts them back.
+   *
+   * @returns how many nodes went
+   */
+  breach(x: number, z: number, radius: number): number {
+    const { cells, size, torn } = this;
+    const gx = x / this.spacing + this.origin;
+    const gz = z / this.spacing + this.origin;
+    const r = radius / this.spacing;
+    const before = torn.length;
+
+    for (let nz = Math.max(1, Math.ceil(gz - r)); nz <= Math.min(size - 2, gz + r); nz++) {
+      for (let nx = Math.max(1, Math.ceil(gx - r)); nx <= Math.min(size - 2, gx + r); nx++) {
+        const i = nz * size + nx;
+        if (cells[i] === CELL_VOID || (nx - gx) ** 2 + (nz - gz) ** 2 > r * r) continue;
+        this.forget(i, cells[i]);
+        cells[i] = CELL_VOID;
+        torn.push(i);
+      }
+    }
+    const gone = torn.length - before;
+    if (gone === 0) return 0;
+
+    const shards = torn.length;
+    if (this.fragile.length > 0) this.dropShards();
+    for (let n = shards; n < torn.length; n++) this.forget(torn[n], CELL_FREE);
+    this.refresh();
+    return torn.length - before;
+  }
+
+  /** Remembers what a node was before it went, so `reset()` can mend it. */
+  private forget(i: number, cell: number): void {
+    this.previousHeight[i] = 0;
+    this.lost.push(i);
+    this.lostCell.push(cell);
   }
 
   /**

@@ -71,7 +71,16 @@ export const PLAYER = {
   energyRegen: 0.2,
   /** Per second. Anchoring spends the energy the next stomp needs. */
   anchorDrain: 0.3,
+  /** Seconds after the anchor drops in which a ram is turned back. */
+  parryWindow: 0.22,
+  /** Seconds the anchor must have been up first. Without this, mashing the key parries everything. */
+  parryRest: 0.5,
+  /** Energy handed back for each ram turned. */
+  parryRefund: 0.25,
 };
+
+const PARRY_STEPS = Math.round(PLAYER.parryWindow * SIM_HZ);
+const PARRY_REST = Math.round(PLAYER.parryRest * SIM_HZ);
 
 /** The ball the player steers. Every move goes through the same physics as everything else. */
 export class Player {
@@ -98,6 +107,8 @@ export class Player {
   private stepsInAir = 0;
   private fallSpeed = 0;
   private anchorSpent = false;
+  private parrySteps = 0;
+  private restSteps = PARRY_REST;
   private echoes: { steps: number; impulse: number; strength: number }[] = [];
 
   constructor(world: RAPIER.World, x: number, z: number) {
@@ -117,6 +128,24 @@ export class Player {
 
   get shielded(): boolean {
     return this.shieldSteps > 0;
+  }
+
+  get parrying(): boolean {
+    return this.anchored && this.parrySteps > 0;
+  }
+
+  /**
+   * A ram is about to land. Returns true if the anchor went down just in time, in which
+   * case the enemy is the one sent flying.
+   */
+  parry(): boolean {
+    if (!this.parrying) return false;
+    // An enemy that was already touching has pushed before its ram counts as landed.
+    // Digging in cancels that.
+    const ball = this.ball;
+    ball.kick(-ball.vx * ball.mass, 0, -ball.vz * ball.mass);
+    this.energy = Math.min(1, this.energy + PLAYER.parryRefund);
+    return true;
   }
 
   /** A ram connected. The collision is the engine's; this removes grip so the knock carries. */
@@ -153,9 +182,13 @@ export class Player {
     const wantAnchor = input.anchor && !this.anchorSpent;
     if (wantAnchor !== this.anchored && supported) {
       this.anchored = wantAnchor;
+      this.parrySteps = wantAnchor && this.restSteps >= PARRY_REST ? PARRY_STEPS : 0;
       this.cues.push({ type: 'anchor', on: wantAnchor });
       ball.setMass(this.anchored ? PLAYER.anchoredMass : PLAYER.mass);
     }
+
+    if (this.parrySteps > 0) this.parrySteps--;
+    this.restSteps = this.anchored ? 0 : this.restSteps + 1;
 
     if (this.shieldSteps > 0) this.shieldSteps--;
     if (this.staggerSteps > 0) {
@@ -206,6 +239,8 @@ export class Player {
   clear(): void {
     this.staggerSteps = 0;
     this.anchorSpent = false;
+    this.parrySteps = 0;
+    this.restSteps = PARRY_REST;
     this.energy = 1;
     this.shieldSteps = Math.round(PLAYER.respawnShield * SIM_HZ);
     if (this.anchored) {

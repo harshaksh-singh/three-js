@@ -21,7 +21,8 @@ function wave(after: number, kind: EnemyKind, count: number, every = 0.6): Arriv
 
 /**
  * Twenty rounds in two acts, each ending in a boss. The first act teaches one thing at a
- * time; the second mixes them in growing numbers.
+ * time; the second adds the Splitter and mixes everything in growing numbers. Mites never
+ * arrive on their own: they only come out of Splitters.
  */
 export const ROUNDS: readonly Round[] = [
   { title: 'First contact', arrivals: [wave(0, 'roller', 4, 2.2)] },
@@ -70,8 +71,8 @@ export const ROUNDS: readonly Round[] = [
     ],
   },
   {
-    title: 'Aftermath',
-    arrivals: [wave(0, 'roller', 6, 0.5), wave(4, 'hopper', 4, 1), wave(11, 'roller', 5, 0.5)],
+    title: 'It splits',
+    arrivals: [wave(0, 'splitter', 2, 3), wave(7, 'roller', 4, 0.5), wave(12, 'splitter', 2, 2)],
   },
   {
     title: 'Iron',
@@ -91,7 +92,7 @@ export const ROUNDS: readonly Round[] = [
       wave(0, 'brute', 3, 1),
       wave(2, 'hopper', 5, 0.8),
       wave(10, 'brute', 3, 1),
-      wave(12, 'roller', 4),
+      wave(12, 'splitter', 2, 1.5),
     ],
   },
   {
@@ -105,7 +106,12 @@ export const ROUNDS: readonly Round[] = [
   },
   {
     title: 'Heavy rain',
-    arrivals: [wave(0, 'brute', 4, 1), wave(5, 'roller', 8, 0.5), wave(12, 'brute', 4, 1)],
+    arrivals: [
+      wave(0, 'brute', 4, 1),
+      wave(5, 'roller', 4, 0.5),
+      wave(7, 'splitter', 2, 2),
+      wave(12, 'brute', 4, 1),
+    ],
   },
   {
     title: 'Everything',
@@ -113,7 +119,8 @@ export const ROUNDS: readonly Round[] = [
       wave(0, 'roller', 6, 0.4),
       wave(1, 'hopper', 5, 0.8),
       wave(4, 'brute', 3, 1.2),
-      wave(11, 'roller', 6, 0.4),
+      wave(11, 'roller', 3, 0.4),
+      wave(12, 'splitter', 2, 1.5),
       wave(13, 'hopper', 4, 0.8),
     ],
   },
@@ -124,7 +131,8 @@ export const ROUNDS: readonly Round[] = [
       wave(1, 'roller', 8, 0.4),
       wave(5, 'hopper', 6, 0.7),
       wave(12, 'brute', 3, 1),
-      wave(13, 'roller', 6, 0.4),
+      wave(13, 'roller', 2, 0.4),
+      wave(14, 'splitter', 3, 1.5),
     ],
   },
   {
@@ -135,7 +143,7 @@ export const ROUNDS: readonly Round[] = [
       wave(8, 'roller', 4, 0.8),
       wave(20, 'hopper', 4, 0.8),
       wave(32, 'brute', 2, 2),
-      wave(44, 'roller', 5, 0.8),
+      wave(44, 'splitter', 2, 2),
       wave(58, 'hopper', 4, 0.8),
       wave(72, 'brute', 3, 2),
     ],

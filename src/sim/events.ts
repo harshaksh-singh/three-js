@@ -19,6 +19,12 @@ export type SimEvent =
   | { type: 'crack'; x: number; z: number; kind: EnemyKind }
   | { type: 'shatter'; x: number; z: number; kind: EnemyKind }
   | { type: 'ringout'; x: number; z: number; kind: EnemyKind }
+  /** A ram turned back by a fresh anchor. */
+  | { type: 'parry'; x: number; z: number; kind: EnemyKind }
+  /** One shockwave has now taken `count` enemies, two or more. */
+  | { type: 'chain'; x: number; z: number; count: number }
+  /** A boss knocked a hole in the rim, centred here. A `tear` for the same nodes follows. */
+  | { type: 'breach'; x: number; z: number }
   /** Floor tore away. One per step, placed at the middle of everything that step lost. */
   | { type: 'tear'; x: number; z: number };
 

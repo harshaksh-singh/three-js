@@ -67,6 +67,50 @@ export const BRUTE: EnemyTuning = {
   stagger: 1,
 };
 
+// One stomp is never enough for it: it breaks into Mites, which cannot be hurt until they
+// have landed and gathered themselves.
+export const SPLITTER: EnemyTuning = {
+  radius: 0.55,
+  mass: 45,
+  restitution: 0.5,
+  speed: 3.2,
+  accel: 5.5,
+  response: 0.28,
+  // A full stomp reads 2.8 to 3.3 on it out to four and a half metres and 2.2 at six; a
+  // half stomp passes 2.1 only up close, and a tap never does.
+  breakingLoad: 2.1,
+  plates: 1,
+  guard: 0,
+  ramRange: 5.2,
+  ramWindup: 0.65,
+  ramSpeed: 12.5,
+  ramTime: 0.65,
+  ramRecover: 1.1,
+  stagger: 0.9,
+};
+
+// Too light to knock the player far on its own. Three at once are another matter.
+export const MITE: EnemyTuning = {
+  radius: 0.3,
+  mass: 12,
+  restitution: 0.6,
+  speed: 5,
+  accel: 8,
+  response: 0.2,
+  // So light that the floor throws it about: a full stomp reads 4 to 10 anywhere in reach,
+  // a half stomp 3.3 to 6.3 within three metres and 2.4 beyond, a tap 2.2 beside the
+  // player. This limit leaves a half stomp good for about three metres.
+  breakingLoad: 2.6,
+  plates: 1,
+  guard: 0,
+  ramRange: 3.6,
+  ramWindup: 0.4,
+  ramSpeed: 12,
+  ramTime: 0.45,
+  ramRecover: 0.8,
+  stagger: 0.45,
+};
+
 // Only moderately bigger than a Brute on purpose: a very large or heavy ball averages out
 // the waves under it, and a stomp then reads no stronger than its own rolling.
 export const WARDEN: EnemyTuning = {
@@ -124,6 +168,8 @@ export const TUNING: Record<EnemyKind, EnemyTuning> = {
   roller: ROLLER,
   hopper: HOPPER,
   brute: BRUTE,
+  splitter: SPLITTER,
+  mite: MITE,
   warden: WARDEN,
   tyrant: TYRANT,
 };
@@ -132,6 +178,23 @@ export const HOPS: Partial<Record<EnemyKind, HopTuning>> = {
   hopper: HOP,
   tyrant: TYRANT_HOP,
 };
+
+/** What a kind leaves behind when it is broken. Knocked off the arena, it leaves nothing. */
+export const SPLITS: Partial<Record<EnemyKind, { into: EnemyKind; count: number }>> = {
+  splitter: { into: 'mite', count: 3 },
+};
+
+/**
+ * Plates left at which a boss knocks a hole in the rim. The arena gets more dangerous for
+ * both sides as the fight goes on.
+ */
+export const BREACHES: Partial<Record<EnemyKind, readonly number[]>> = {
+  warden: [3],
+  tyrant: [6, 3],
+};
+
+/** Metres. */
+export const BREACH_RADIUS = 1.3;
 
 export function isBoss(kind: EnemyKind): boolean {
   return kind === 'warden' || kind === 'tyrant';

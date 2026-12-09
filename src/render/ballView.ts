@@ -94,6 +94,13 @@ const LOOKS: Record<EnemyKind, { calm: THREE.Color; body: number; shape: Shape; 
     shape: 'dodecahedron',
     rings: 0,
   },
+  splitter: {
+    calm: new THREE.Color(0.2, 1.5, 1.4),
+    body: 0x061a1a,
+    shape: 'dodecahedron',
+    rings: 0,
+  },
+  mite: { calm: new THREE.Color(0.2, 1.5, 1.4), body: 0x061a1a, shape: 'octahedron', rings: 0 },
   warden: { calm: new THREE.Color(0.9, 1.4, 2.2), body: 0x0a1020, shape: 'icosahedron', rings: 1 },
   tyrant: { calm: new THREE.Color(1.5, 0.45, 2.4), body: 0x160824, shape: 'octahedron', rings: 2 },
 };

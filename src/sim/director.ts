@@ -40,12 +40,22 @@ export const DIFFICULTY: Record<
 };
 
 export const POINTS = {
-  enemy: { roller: 100, hopper: 150, brute: 300, warden: 2500, tyrant: 6000 } as Record<
-    EnemyKind,
-    number
-  >,
+  enemy: {
+    roller: 100,
+    hopper: 150,
+    brute: 300,
+    splitter: 200,
+    mite: 60,
+    warden: 2500,
+    tyrant: 6000,
+  } as Record<EnemyKind, number>,
   /** Knocking something off the arena is harder than breaking it, and worth more. */
   ringOutBonus: 1.5,
+  /** Added for each enemy after the first that the same shockwave takes. */
+  chainBonus: 0.5,
+  /** The bonus stops growing after this many. */
+  chainLimit: 5,
+  parry: 75,
   /** Per round cleared, times the round's number. */
   round: 250,
   /** Per life left at the end of a won game. */
@@ -80,6 +90,8 @@ export class Director {
   /** Takes effect the next time a game is started. */
   difficulty: Difficulty = 'normal';
   score = 0;
+  /** Most enemies taken by a single shockwave this game. */
+  bestChain = 0;
   /** How many times each upgrade has been taken this game. */
   levels: Levels = noLevels();
   /** The upgrades on offer while the phase is `upgrade`. */
@@ -146,10 +158,20 @@ export class Director {
     return true;
   }
 
-  /** Called when an enemy has gone, one way or the other. */
-  enemyDown(kind: EnemyKind, ringOut: boolean): void {
+  /**
+   * Called when an enemy has gone, one way or the other.
+   *
+   * @param chain how many the current shockwave has taken, this one included
+   */
+  enemyDown(kind: EnemyKind, ringOut: boolean, chain = 1): void {
     if (this.phase !== 'fight') return;
-    this.award(POINTS.enemy[kind] * (ringOut ? POINTS.ringOutBonus : 1));
+    this.bestChain = Math.max(this.bestChain, chain);
+    const bonus = 1 + POINTS.chainBonus * (Math.min(chain, POINTS.chainLimit) - 1);
+    this.award(POINTS.enemy[kind] * (ringOut ? POINTS.ringOutBonus : 1) * bonus);
+  }
+
+  parried(): void {
+    if (this.phase === 'fight') this.award(POINTS.parry);
   }
 
   update(sim: Simulation): void {
@@ -213,6 +235,7 @@ export class Director {
     this.round = 0;
     this.lives = this.startingLives;
     this.score = 0;
+    this.bestChain = 0;
     this.levels = noLevels();
     this.boosts = boostsFor(this.levels);
     this.choices = [];

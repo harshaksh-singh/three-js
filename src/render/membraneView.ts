@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CELL_PINNED, CELL_VOID } from '../sim/layout';
-import { DRUMSKIN, GEL, SLACK } from '../sim/materials';
+import { DRUMSKIN, GEL, GLASS, SLACK } from '../sim/materials';
 import type { Membrane } from '../sim/membrane';
 import fragmentShader from './shaders/membrane.frag.glsl?raw';
 import vertexShader from './shaders/membrane.vert.glsl?raw';
@@ -24,6 +24,8 @@ export class MembraneView {
   private readonly materialData: Uint8Array;
   private readonly materialTexture: THREE.DataTexture;
   private readonly blobs = Array.from({ length: MAX_BLOBS }, () => new THREE.Vector4());
+  /** The membrane's `layoutVersion` when the region textures were last built. */
+  private builtVersion = -1;
 
   constructor(private readonly membrane: Membrane) {
     const { size, spacing } = membrane;
@@ -81,6 +83,9 @@ export class MembraneView {
 
   /** @param blend how far to draw the surface between its previous step and its latest, 0 to 1 */
   sync(time: number, blend = 1): void {
+    // A tear changes the layout in the middle of a game, with nobody there to say so.
+    if (this.membrane.layoutVersion !== this.builtVersion) this.refreshRegions();
+
     const { height, previousHeight, velocity } = this.membrane;
     const data = this.fieldData;
     for (let i = 0, o = 0; i < height.length; i++, o += 2) {
@@ -92,9 +97,10 @@ export class MembraneView {
     this.mesh.material.uniforms.uTime.value = time;
   }
 
-  /** Call after the layout changes. */
+  /** Rebuilds the outlines from the layout. `sync` does this by itself when the layout changes. */
   refreshRegions(): void {
     const { size, cells, materials } = this.membrane;
+    this.builtVersion = this.membrane.layoutVersion;
     const data = this.regionData;
     data.fill(255);
     writeEdgeDistance(size, (i) => cells[i] !== CELL_VOID, data, 0);
@@ -107,7 +113,17 @@ export class MembraneView {
     writeEdgeDistance(size, made(GEL), this.materialData, 0);
     writeEdgeDistance(size, made(DRUMSKIN), this.materialData, 1);
     writeEdgeDistance(size, made(SLACK), this.materialData, 2);
+    writeEdgeDistance(size, made(GLASS), this.materialData, 3);
     this.materialTexture.needsUpdate = true;
+  }
+
+  /** Frees the GPU memory this view holds. Call when its arena is left. */
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+    this.fieldTexture.dispose();
+    this.regionTexture.dispose();
+    this.materialTexture.dispose();
   }
 
   showReticle(x: number, z: number, radius: number, charge: number): void {

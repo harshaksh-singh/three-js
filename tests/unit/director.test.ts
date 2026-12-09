@@ -143,7 +143,7 @@ describe('rounds', () => {
       { title: 'ring', arrivals: [{ after: 0, kind: 'roller', count: 6, every: 0.1 }] },
     ]);
     // Park the player out near where enemies arrive.
-    sim.player.ball.place(RULES.spawnRing - 1, 0.6, 0);
+    sim.player.ball.place(sim.spawnRing - 1, 0.6, 0);
     sim.input.anchor = true;
     director.start();
 

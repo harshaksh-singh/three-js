@@ -327,6 +327,13 @@ export class AudioEngine {
         if (!this.begin('ringout')) return;
         this.tone({ type: 'sine', from: 520 / heft, to: 90 / heft, seconds: 0.5, gain: 0.14, pan });
         break;
+      case 'tear':
+        // Glass giving way: a sharp snap, then a thin ring that falls away.
+        if (!this.begin('tear')) return;
+        this.hiss({ seconds: 0.07, gain: 0.55, filter: 'highpass', from: 4200, pan });
+        this.tone({ type: 'triangle', from: 2600, to: 1100, seconds: 0.22, gain: 0.2, pan });
+        this.tone({ type: 'sine', from: 3300, seconds: 0.14, gain: 0.1, pan, delay: 0.03 });
+        break;
     }
   }
 

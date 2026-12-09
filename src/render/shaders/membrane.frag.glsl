@@ -3,7 +3,7 @@
 
 // Signed distance to the edge of each region, in grid cells, packed so that
 // 0.5 is the edge itself. uRegions: r membrane, b pinned.
-// uMaterials: r gel, g drumskin, b slack.
+// uMaterials: r gel, g drumskin, b slack, a glass.
 uniform sampler2D uRegions;
 uniform sampler2D uMaterials;
 uniform float uNodes;
@@ -30,6 +30,8 @@ const vec3 SKIN_BODY = vec3(0.030, 0.046, 0.075);
 const vec3 SKIN_LINE = vec3(0.80, 0.94, 1.00);
 const vec3 SLACK_BODY = vec3(0.016, 0.032, 0.018);
 const vec3 SLACK_LINE = vec3(0.34, 0.95, 0.46);
+const vec3 GLASS_BODY = vec3(0.070, 0.100, 0.125);
+const vec3 GLASS_LINE = vec3(0.86, 1.00, 0.98);
 const vec3 STEEL = vec3(0.030, 0.038, 0.055);
 // A low light makes shallow slopes read clearly.
 const vec3 KEY_LIGHT = normalize(vec3(0.55, 0.50, 0.40));
@@ -43,6 +45,14 @@ float gridLines(vec2 p, float cell, float width) {
   return max(line.x * visible.x, line.y * visible.y);
 }
 
+// Anti-aliased parallel lines wherever `along` passes a multiple of `cell`.
+float hatch(float along, float cell, float width) {
+  float pixel = fwidth(along);
+  float dist = abs(fract(along / cell - 0.5) - 0.5) * cell;
+  float line = 1.0 - smoothstep(width, width + pixel, dist);
+  return line * clamp(1.0 - pixel / (cell * 0.35), 0.0, 1.0);
+}
+
 // 1 inside a region, 0 outside, with a one pixel wide transition.
 float coverage(float toEdge) {
   return clamp(toEdge / max(fwidth(toEdge), 1e-4) + 0.5, 0.0, 1.0);
@@ -53,10 +63,11 @@ void main() {
   vec3 edge = (texture(uRegions, regionUv).rgb - 0.5) * 2.0 * uReach;
   if (edge.r < 0.0) discard;
 
-  vec3 kind = (texture(uMaterials, regionUv).rgb - 0.5) * 2.0 * uReach;
+  vec4 kind = (texture(uMaterials, regionUv) - 0.5) * 2.0 * uReach;
   float gel = coverage(kind.r);
   float skin = coverage(kind.g);
   float slack = coverage(kind.b);
+  float glass = coverage(kind.a);
   float pinned = coverage(edge.b);
 
   vec3 normal = normalize(vNormal);
@@ -71,6 +82,7 @@ void main() {
   glow = mix(glow, GEL_LINE, gel * (1.0 - energy));
   glow = mix(glow, SKIN_LINE, skin * (1.0 - energy));
   glow = mix(glow, SLACK_LINE, slack * (1.0 - energy));
+  glow = mix(glow, GLASS_LINE, glass * (1.0 - energy));
 
   float diffuse = max(dot(normal, KEY_LIGHT), 0.0);
   float sheen = pow(max(dot(normal, normalize(KEY_LIGHT + view)), 0.0), 60.0);
@@ -79,10 +91,12 @@ void main() {
   vec3 body = mix(BASE, GEL_BODY, gel);
   body = mix(body, SKIN_BODY, skin);
   body = mix(body, SLACK_BODY, slack);
+  body = mix(body, GLASS_BODY, glass);
   vec3 color = body * (0.15 + 2.2 * diffuse);
   color *= 1.0 + clamp(vWorld.y, -0.45, 0.45) * 1.8;
   color += vec3(0.03, 0.08, 0.15) * fresnel;
-  color += vec3(0.45, 0.75, 1.00) * sheen * 0.30;
+  // Glass catches the light harder than anything else on the floor.
+  color += vec3(0.45, 0.75, 1.00) * sheen * (0.30 + 0.50 * glass);
   color += glow * energy * energy * 0.35;
 
   // Shadows under the balls: tight and dark when touching, wide and faint when high up.
@@ -101,6 +115,8 @@ void main() {
   lines += gridLines(vWorld.xz, 0.5, 0.008) * skin * 0.22;
   vec2 loose = vWorld.xz + 0.12 * sin(vWorld.zx * 2.2 + uTime * 0.6);
   lines += gridLines(vec2(loose.x + loose.y, loose.x - loose.y), 1.4, 0.014) * slack * 0.30;
+  // Glass is hatched one way only, thin, straight and bright, like scratches on a pane.
+  lines += hatch(vWorld.x + vWorld.z, 0.6, 0.007) * glass * 0.70;
   color += glow * lines * (0.30 + 3.0 * energy);
 
   // Gel reads as a field of slow pulsing dots, so it is recognisable without colour too.
@@ -108,9 +124,10 @@ void main() {
   float dots = 1.0 - smoothstep(0.09, 0.15, length(dotCell));
   color += GEL_LINE * dots * gel * (0.14 + 0.06 * sin(uTime * 1.7 + vWorld.x * 0.6));
   // Each material is outlined, so its border is clear even where the colours are close.
-  vec3 border = 1.0 - smoothstep(0.0, 0.22, abs(kind));
-  color +=
-    (GEL_LINE * border.r + SKIN_LINE * border.g + SLACK_LINE * border.b) * 0.55 * (1.0 - pinned);
+  vec4 border = 1.0 - smoothstep(0.0, 0.22, abs(kind));
+  vec3 outline =
+    GEL_LINE * border.r + SKIN_LINE * border.g + SLACK_LINE * border.b + GLASS_LINE * border.a;
+  color += outline * 0.55 * (1.0 - pinned);
 
   // The clamped rim is dark plating with a lit seam where the free membrane starts.
   vec3 plating = STEEL * (0.5 + 1.4 * diffuse) + vec3(0.5, 0.8, 1.0) * sheen * 0.12;

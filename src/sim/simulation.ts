@@ -6,7 +6,7 @@ import { DROP_HEIGHT, Enemy, hardened, type EnemyContext, type EnemyKind } from 
 import { EVENT_LIMIT, type SimEvent } from './events';
 import { Hopper } from './hopper';
 import { HOPS, TUNING } from './kinds';
-import type { ArenaLayout } from './layout';
+import { nodeCoord, type ArenaLayout } from './layout';
 import { Membrane, createSurfaceSample } from './membrane';
 import { RAPIER } from './physics';
 import { Player, noInput, type PlayerInput } from './player';
@@ -39,7 +39,20 @@ export class Simulation {
   private readonly idle = noInput();
   private waveSteps = 0;
 
-  constructor(layout: ArenaLayout) {
+  /** Distance from the centre at which enemies drop in, metres. */
+  readonly spawnRing: number;
+  private readonly start: { x: number; z: number };
+
+  /**
+   * @param options where the player starts, and how far out enemies drop in;
+   *   the defaults suit an arena centred on the origin
+   */
+  constructor(
+    layout: ArenaLayout,
+    options: { start?: { x: number; z: number }; spawnRing?: number } = {},
+  ) {
+    this.start = options.start ?? { x: 0, z: 0 };
+    this.spawnRing = options.spawnRing ?? 9.5;
     this.membrane = new Membrane(layout, SIM_DT);
 
     // The engine handles gravity and ball-to-ball collisions. It has no floor:
@@ -47,7 +60,7 @@ export class Simulation {
     this.world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
     this.world.timestep = SIM_DT;
 
-    this.player = new Player(this.world, 0, 0);
+    this.player = new Player(this.world, this.start.x, this.start.z);
     this.balls.push(this.player.ball);
     this.context = {
       player: this.player,
@@ -117,6 +130,7 @@ export class Simulation {
     for (const enemy of this.enemies) enemy.feel();
     this.collectCues();
     this.membrane.step();
+    this.reportTear();
     for (const ball of this.balls) ball.pushForces(SIM_DT);
     this.world.step();
     for (const ball of this.balls) ball.pull();
@@ -164,6 +178,20 @@ export class Simulation {
     if (this.events.length > EVENT_LIMIT) this.events.shift();
   }
 
+  /** One event for everything the membrane's last step tore, however many nodes that was. */
+  private reportTear(): void {
+    const { torn, size } = this.membrane;
+    if (torn.length === 0) return;
+
+    let x = 0;
+    let z = 0;
+    for (const i of torn) {
+      x += nodeCoord(this.membrane, i % size);
+      z += nodeCoord(this.membrane, Math.floor(i / size));
+    }
+    this.report({ type: 'tear', x: x / torn.length, z: z / torn.length });
+  }
+
   private collectCues(): void {
     const { x, z } = this.player.ball;
     for (const cue of this.player.cues) this.report({ ...cue, x, z });
@@ -187,7 +215,8 @@ export class Simulation {
     const ball = this.player.ball;
     this.player.clear();
     ball.rigid.setGravityScale(1, true);
-    ball.place(0, this.membrane.sample(0, 0, this.sample).height + ball.radius, 0);
+    const { x, z } = this.start;
+    ball.place(x, this.membrane.sample(x, z, this.sample).height + ball.radius, z);
   }
 
   /** With no lives left the ball is held far below the arena, out of everyone's way. */

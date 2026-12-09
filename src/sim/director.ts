@@ -60,8 +60,6 @@ export const RULES = {
   clearedTime: 3,
   /** Later arrivals wait. */
   mostAlive: 12,
-  /** Metres from the centre. */
-  spawnRing: 9.5,
   /** Metres from the player. */
   spawnClearance: 5,
 };
@@ -260,8 +258,8 @@ export class Director {
     let z = 0;
     for (let attempt = 0; attempt < 8; attempt++) {
       const angle = this.spawned++ * GOLDEN_ANGLE;
-      x = Math.cos(angle) * RULES.spawnRing;
-      z = Math.sin(angle) * RULES.spawnRing;
+      x = Math.cos(angle) * sim.spawnRing;
+      z = Math.sin(angle) * sim.spawnRing;
       if (Math.hypot(x - player.x, z - player.z) >= RULES.spawnClearance) break;
     }
     // Bosses are tuned by hand and come as they are, whatever the round or difficulty.

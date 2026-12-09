@@ -18,7 +18,9 @@ export type SimEvent =
   /** Lost a plate but is still standing. */
   | { type: 'crack'; x: number; z: number; kind: EnemyKind }
   | { type: 'shatter'; x: number; z: number; kind: EnemyKind }
-  | { type: 'ringout'; x: number; z: number; kind: EnemyKind };
+  | { type: 'ringout'; x: number; z: number; kind: EnemyKind }
+  /** Floor tore away. One per step, placed at the middle of everything that step lost. */
+  | { type: 'tear'; x: number; z: number };
 
 export type SimEventType = SimEvent['type'];
 

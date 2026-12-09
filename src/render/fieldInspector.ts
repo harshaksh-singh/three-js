@@ -4,12 +4,13 @@ import { COURANT_LIMIT, type Membrane, type SurfaceSample } from '../sim/membran
 
 const MODES = ['height', 'velocity', 'layout'] as const;
 
-// One colour per material id, for the layout view: rubber, gel, drumskin, slack.
+// One colour per material id, for the layout view: rubber, gel, drumskin, slack, glass.
 const LAYOUT_COLORS = [
   [14, 70, 120],
   [120, 60, 200],
   [150, 190, 220],
   [50, 150, 70],
+  [225, 245, 250],
 ];
 export type InspectorMode = (typeof MODES)[number];
 
@@ -69,6 +70,11 @@ export class FieldInspector {
 
     parent.append(this.panel);
     this.updateCaption();
+  }
+
+  /** Takes the panel off the page. Call when its arena is left. */
+  remove(): void {
+    this.panel.remove();
   }
 
   get visible(): boolean {

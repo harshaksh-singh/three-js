@@ -54,6 +54,8 @@ export class Membrane {
   readonly previousHeight: Float32Array;
   readonly cells: Uint8Array;
   readonly materials: Uint8Array;
+  /** Indices of the nodes the most recent step tore away. */
+  readonly torn: number[] = [];
 
   private readonly palette: readonly Material[];
   private readonly speedSq: Float32Array;
@@ -65,6 +67,15 @@ export class Membrane {
   private readonly push: Float32Array;
   private free = new Uint32Array(0);
   private maxSpeed = 0;
+  /** Free nodes of a material that can tear. Empty in most arenas, which then pay nothing. */
+  private fragile = new Uint32Array(0);
+  /** Metres, one per node. Only read for fragile nodes. */
+  private readonly tearsAt: Float32Array;
+  /** Every node torn since the last reset, so that a reset can put them back. */
+  private readonly lost: number[] = [];
+  /** Scratch space for `dropShards`, one per node. */
+  private readonly hold: Uint8Array;
+  private version = 0;
 
   private readonly origin: number;
   private kernelIndex: number[] = [];
@@ -93,6 +104,8 @@ export class Membrane {
     this.invDensity = new Float32Array(count);
     this.linked = new Uint8Array(count);
     this.push = new Float32Array(count);
+    this.tearsAt = new Float32Array(count);
+    this.hold = new Uint8Array(count);
 
     this.refresh();
   }
@@ -109,6 +122,11 @@ export class Membrane {
 
   get freeCount(): number {
     return this.free.length;
+  }
+
+  /** Goes up every time `refresh()` runs, so a view can tell that the layout has changed. */
+  get layoutVersion(): number {
+    return this.version;
   }
 
   /** Rebuilds what is derived from `cells` and `materials`. Call after editing either. */
@@ -130,6 +148,7 @@ export class Membrane {
     }
 
     const free: number[] = [];
+    const fragile: number[] = [];
     this.maxSpeed = 0;
 
     for (let i = 0; i < cells.length; i++) {
@@ -150,6 +169,10 @@ export class Membrane {
       if (!material) throw new Error(`node ${i} uses unknown material ${materials[i]}`);
 
       free.push(i);
+      if (material.tearsAt !== undefined) {
+        fragile.push(i);
+        this.tearsAt[i] = material.tearsAt;
+      }
       this.speedSq[i] = material.speed * material.speed;
       // Drag is applied implicitly, so heavy damping can never flip the sign of the velocity.
       this.drag[i] = 1 / (1 + material.damping * this.dt);
@@ -158,6 +181,8 @@ export class Membrane {
     }
 
     this.free = Uint32Array.from(free);
+    this.fragile = Uint32Array.from(fragile);
+    this.version++;
 
     if (this.courant > COURANT_LIMIT) {
       throw new Error(
@@ -171,6 +196,7 @@ export class Membrane {
     const { height, velocity, linked, speedSq, drag, push, free, size, dt } = this;
     const k = dt / (this.spacing * this.spacing);
     this.previousHeight.set(height);
+    this.torn.length = 0;
 
     // Velocity first, from the old heights, then heights from the new
     // velocity. Doing it in this order is what keeps the energy bounded.
@@ -192,13 +218,22 @@ export class Membrane {
     }
 
     push.fill(0);
+    if (this.fragile.length > 0) this.tear();
   }
 
+  /** Back to a flat membrane, with everything that tore since the last reset mended. */
   reset(): void {
     this.previousHeight.fill(0);
     this.height.fill(0);
     this.velocity.fill(0);
     this.push.fill(0);
+    this.torn.length = 0;
+
+    if (this.lost.length > 0) {
+      for (const i of this.lost) this.cells[i] = CELL_FREE;
+      this.lost.length = 0;
+      this.refresh();
+    }
   }
 
   /**
@@ -325,6 +360,81 @@ export class Membrane {
       if (h > peak) peak = h;
     }
     return peak;
+  }
+
+  /**
+   * Removes every fragile node stretched past its limit. All of them are judged on the same
+   * heights before any is removed, so the result does not depend on the order of the grid.
+   */
+  private tear(): void {
+    const { height, linked, fragile, tearsAt, size, torn } = this;
+
+    for (let n = 0; n < fragile.length; n++) {
+      const i = fragile[n];
+      const h = height[i];
+      const stretch = Math.max(
+        linked[i - 1] * Math.abs(height[i - 1] - h),
+        linked[i + 1] * Math.abs(height[i + 1] - h),
+        linked[i - size] * Math.abs(height[i - size] - h),
+        linked[i + size] * Math.abs(height[i + size] - h),
+      );
+      if (stretch > tearsAt[i]) torn.push(i);
+    }
+    if (torn.length === 0) return;
+
+    for (const i of torn) this.cells[i] = CELL_VOID;
+    this.dropShards();
+    for (const i of torn) {
+      this.previousHeight[i] = 0;
+      this.lost.push(i);
+    }
+    this.refresh();
+  }
+
+  /**
+   * Tears away fragile membrane that a tear has cut off from everything that could hold it:
+   * the pinned rim and any material that does not tear. Only its neighbours ever pull a node
+   * back, so a loose shard would keep whatever speed it had and sink out of sight for good.
+   * A floor with nothing to hang from is left alone.
+   */
+  private dropShards(): void {
+    const { cells, fragile, hold, size, torn } = this;
+    const LOOSE = 1;
+    const HELD = 2;
+
+    hold.fill(0);
+    for (let n = 0; n < fragile.length; n++) {
+      if (cells[fragile[n]] === CELL_FREE) hold[fragile[n]] = LOOSE;
+    }
+
+    const reached: number[] = [];
+    const reach = (i: number): void => {
+      if (hold[i] !== LOOSE) return;
+      hold[i] = HELD;
+      reached.push(i);
+    };
+    const spread = (i: number): void => {
+      reach(i - 1);
+      reach(i + 1);
+      reach(i - size);
+      reach(i + size);
+    };
+
+    let anchors = 0;
+    for (let i = 0; i < cells.length; i++) {
+      if (cells[i] === CELL_VOID || hold[i] !== 0) continue;
+      anchors++;
+      spread(i);
+    }
+    if (anchors === 0) return;
+    while (reached.length > 0) spread(reached.pop()!);
+
+    for (let n = 0; n < fragile.length; n++) {
+      const i = fragile[n];
+      if (hold[i] !== LOOSE) continue;
+      cells[i] = CELL_VOID;
+      torn.push(i);
+    }
   }
 
   /** Central-difference slope at a node. A missing neighbour is treated as level with the node. */

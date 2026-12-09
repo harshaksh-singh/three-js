@@ -269,6 +269,32 @@ Two measurements set the Drum's shape.
   difficulty levels set where it starts, how far it climbs and how many lives there are.
   Bosses are tuned by hand and are not hardened.
 
+### Arenas and tearing
+
+An arena is a record in `sim/arenas.ts`: how to build its layout, where the player starts,
+how far out enemies drop in, how far the floor reaches (for the camera and for placing
+sound) and, for a clamped circle, the frame to draw round it. The layout builders in
+`sim/layout.ts` share their handling of gaps, patches and the fit check. A test walks every
+arena and checks that it builds, that the start is on open floor, and that the whole spawn
+ring is on open floor that cannot break.
+
+Switching arena rebuilds everything tied to one floor: the simulation, the membrane view,
+the backdrop, the picker and the inspector. The Director, the audio engine and the HUD
+carry over.
+
+Glass is the one material that changes the layout while the game runs. After each step,
+glass nodes are checked against their neighbours, and any pulled more than its limit apart
+becomes void. Two details matter:
+
+- **Loose shards go too.** A wide strike tears a ring and leaves the disc inside it attached
+  to nothing. With nothing to pull it back it would sink without limit, so glass no longer
+  connected to an anchor tears in the same step.
+- **The view notices by itself.** `Membrane.layoutVersion` goes up whenever the layout is
+  rebuilt, and `MembraneView.sync()` redraws its outlines when the number has moved, so no
+  caller has to remember to tell it.
+
+A reset mends the glass, so each game starts on a whole floor.
+
 ### Upgrades and score
 
 Upgrades are data (`sim/upgrades.ts`): a list, and one function that turns the levels taken

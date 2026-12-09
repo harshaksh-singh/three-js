@@ -24,7 +24,8 @@ enemy including two bosses, and a twenty-round campaign that can be won or lost.
 | Bosses: the Warden and the Tyrant                    | Done        |
 | Twenty rounds, lives, difficulty, winning and losing | Done        |
 | Upgrades between rounds, score, high-score table     | Done        |
-| More materials, tears, more arenas                   | Not started |
+| Five arenas, five floor materials, glass that tears  | Done        |
+| Arena-changing bosses, aimed slam, tutorial          | Not started |
 | Sound effects and music                              | Done        |
 
 ## How to play
@@ -67,6 +68,32 @@ Enemies get faster, quicker to ram and a little harder to break with every round
 - **Mind the gaps.** Most of the rim is clamped and will usually turn you back. The four
   glowing gaps have no rim: get knocked through one and you are gone.
 - **Your dent pulls things in.** Enemies slide towards you, which gathers them for one stomp.
+
+### Arenas
+
+Pick one on the start screen with `Q` and `E`. Each plays the same twenty rounds.
+
+| Arena          | Shape                                   | What is different                                        |
+| -------------- | --------------------------------------- | -------------------------------------------------------- |
+| The Drum       | Circle, clamped rim with four gaps      | The rim usually turns you back; the gaps do not          |
+| The Raft       | Rectangle, clamped only at the two ends | The long sides have no rim at all                        |
+| Whisper Hall   | Ellipse of drumskin                     | A stomp at one focus comes together again at the other   |
+| The Ring       | Circle with a hole in the middle        | Nowhere is far from an edge, and waves travel the loop   |
+| The Glasshouse | Circle with three panes of glass        | A hard stomp breaks the glass away, for you and for them |
+
+![The Glasshouse](docs/media/glasshouse.png)
+
+### The floor
+
+| Material  | Looks like       | How waves behave in it                                       |
+| --------- | ---------------- | ------------------------------------------------------------ |
+| Rubber    | Blue grid        | The ordinary floor                                           |
+| Gel       | Violet, dotted   | Slow, and they die quickly: shelter, but your stomp dies too |
+| Drumskin  | Pale, fine weave | Fast and long-lived: they cross the arena and come back      |
+| Slack net | Green, wavy      | Very slow: they bunch up into steep crests                   |
+| Glass     | Icy, hatched     | Like rubber, until it is stretched too far and tears         |
+
+A torn piece of glass is gone until the next game. Anything standing on it falls.
 
 ### Upgrades
 
@@ -147,6 +174,7 @@ Then open the address Vite prints, normally http://localhost:5173.
 | `Tab`                     | Switch the inspector between height / velocity / layout   |
 | `Enter`                   | Start, or play again once a game is over                  |
 | `1` `2` `3`               | Difficulty on the start screen; an upgrade between rounds |
+| `Q` `E`                   | Previous or next arena, on the start screen               |
 | `P`                       | Pause and resume                                          |
 | `M`                       | Sound on or off (remembered)                              |
 | `R`                       | Back to the start screen                                  |

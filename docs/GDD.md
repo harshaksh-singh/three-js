@@ -79,14 +79,18 @@ rewarded.
 
 ### Materials
 
-| Material  | Wave behaviour           | Role                                            |
-| --------- | ------------------------ | ----------------------------------------------- |
-| Rubber    | Baseline                 | Default floor                                   |
-| Drumskin  | Fast, low damping        | Waves travel far and come back                  |
-| Gel       | Slow, heavy damping      | Shelter that also swallows the player's attacks |
-| Slack net | Very slow                | Waves bunch up and steepen                      |
-| Steel     | Pinned                   | Reflector; solid footing                        |
-| Glass     | Tears when overstretched | The arena shrinks as the fight escalates        |
+| Material  | Wave behaviour           | Role                                            | Built           |
+| --------- | ------------------------ | ----------------------------------------------- | --------------- |
+| Rubber    | Baseline                 | Default floor                                   | Yes             |
+| Drumskin  | Fast, low damping        | Waves travel far and come back                  | Yes             |
+| Gel       | Slow, heavy damping      | Shelter that also swallows the player's attacks | Yes             |
+| Slack net | Very slow                | Waves bunch up and steepen                      | Yes             |
+| Glass     | Tears when overstretched | The arena shrinks as the fight escalates        | Yes             |
+| Steel     | Pinned                   | Reflector; solid footing                        | As the rim only |
+
+Glass tears where neighbouring nodes are pulled more than 0.355 m apart. That figure sits
+between what a jump does to the floor (about 0.33) and what a full stomp does (about 0.38),
+which is a narrow window: near the rim a plain jump can be enough.
 
 ## 6. Enemies
 
@@ -184,14 +188,18 @@ The best eight games are kept in the browser.
 
 ## 9. Arenas
 
-| Arena          | Shape and edges                | What it teaches                                |
-| -------------- | ------------------------------ | ---------------------------------------------- |
-| The Drum       | Circle, rim with four gaps     | Reflection; the rim saves you, the gaps do not |
-| The Raft       | Rectangle, open edges, gel     | No rim to save you; damping                    |
-| Whisper Hall   | Ellipse, drumskin              | A stomp at one focus converges at the other    |
-| Patchwork      | Mixed materials, glass, pylons | Bending waves; tearing                         |
-| The Ring       | Ring with a central hole       | Waves travel around the loop                   |
-| The Great Drum | Large circle                   | Everything, against Undertow                   |
+All five are built. An arena is data: a floor shape, a material map, where the player starts
+and how far out enemies drop in.
+
+| Arena          | Shape and edges                          | What it teaches                                |
+| -------------- | ---------------------------------------- | ---------------------------------------------- |
+| The Drum       | Circle, clamped rim with four gaps       | Reflection; the rim saves you, the gaps do not |
+| The Raft       | Rectangle clamped at the short ends, gel | No rim on the long sides; damping              |
+| Whisper Hall   | Ellipse of drumskin                      | A stomp at one focus converges at the other    |
+| The Ring       | Circle with a central hole, slack net    | Waves travel the loop; edges on both sides     |
+| The Glasshouse | Circle with glass panes                  | Tearing; the floor itself is at stake          |
+
+Planned and not built: the Great Drum, a larger arena for the final boss.
 
 ## 10. Look and sound
 
